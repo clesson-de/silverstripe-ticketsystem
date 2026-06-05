@@ -1,0 +1,281 @@
+en:
+  Clesson\TicketSystem\Common:
+    ID: 'ID'
+    CREATED: 'Created'
+    LAST_EDITED: 'Last edited'
+
+  Clesson\TicketSystem\Admin\TicketSystemAdmin:
+    MENUTITLE: 'Tickets'
+
+  Clesson\TicketSystem\Model\TicketSystemConfig:
+    SINGULARNAME: 'Ticket system configuration'
+    PLURALNAME: 'Ticket system configurations'
+    TITLE: 'Title'
+    PROJECTS: 'Projects'
+    TICKET_TYPES: 'Ticket types'
+    TAB_PROJECTS: 'Projects'
+    TAB_TICKETS: 'Tickets'
+    ALL_TICKETS: 'All tickets'
+    TAB_ADMINISTRATION: 'Administration'
+    TAB_ARCHIVE: 'Archive'
+    TAB_SETTINGS: 'Settings'
+    TAB_TICKET_TYPES: 'Ticket types'
+    TAB_ACTIVITIES: 'Activities'
+    NOTIFICATION_SERVICE: 'Notification service'
+    INACTIVE_THRESHOLD_DAYS: 'Inactive ticket reminder after days'
+    INACTIVE_THRESHOLD_DAYS_DESCRIPTION: 'Set to 0 to disable inactive ticket reminders.'
+    SELECT_NOTIFICATION_SERVICE: '-- Select notification service --'
+    ACTIVITIES: 'Activities'
+    TAB_DASHBOARD: 'Dashboard'
+    PERMISSION_ADMIN: 'Ticket system — Administrator'
+    PERMISSION_USER: 'Ticket system — User'
+    PERMISSION_CATEGORY: 'Ticket system'
+
+  Clesson\TicketSystem\Model\Project:
+    SINGULARNAME: 'Project'
+    PLURALNAME: 'Projects'
+    NAME: 'Name'
+    KEY: 'Project key'
+    KEY_DESCRIPTION: 'Short project identifier, e.g. "PROJ". Used for ticket numbers.'
+    KEY_INVALID: 'Project key may only contain uppercase letters (A-Z) and digits (0-9), max. 10 characters.'
+    DESCRIPTION: 'Description'
+    NEXT_TICKET_NUMBER: 'Next ticket number'
+    TICKETS: 'Tickets'
+    AUTHOR: 'Author'
+    MEMBERS: 'Members'
+    TOTAL_ESTIMATE: 'Estimated'
+    TOTAL_TIME_SPENT: 'Time logged'
+    AUTO_CLOSE_DAYS: 'Auto-close after days in "Done"'
+    SLA_ESCALATION_DAYS: 'SLA escalation after days without activity'
+    PROGRESS: 'Progress'
+    TAB_MEMBERS: 'Members'
+    TAB_PROJECT: 'Project'
+    TAB_KANBAN: 'Kanban Board'
+
+  Clesson\TicketSystem\Constant\TicketType:
+    BUG: 'Bug'
+    RELEASE: 'Release'
+    FEATURE: 'Feature'
+    TASK: 'Task'
+    CHANGE_REQUEST: 'Change Request'
+
+  Clesson\TicketSystem\Model\Ticket:
+    SINGULARNAME: 'Ticket'
+    PLURALNAME: 'Tickets'
+    TICKET_NUMBER: 'Ticket number'
+    SUMMARY: 'Summary'
+    DESCRIPTION: 'Description'
+    PRIORITY: 'Priority'
+    STATUS: 'Status'
+    START_DATE: 'Start date'
+    DUE_DATE: 'Due date'
+    ORDER_NUMBER: 'Order number'
+    ORIGINAL_ESTIMATE: 'Original estimate'
+    TOTAL_TIME_SPENT: 'Time logged'
+    ORIGINAL_ESTIMATE_MINUTES: 'Estimate (minutes)'
+    PROJECT: 'Project'
+    TICKET_TYPE: 'Type'
+    ASSIGNEE: 'Assignee'
+    AUTHOR: 'Author'
+    LINKS: 'Linked tickets'
+    COMMENTS: 'Comments'
+    ATTACHMENTS: 'Attachments'
+    PROGRESS: 'Progress'
+    ARCHIVED_AT: 'Archived at'
+    SELECT_PROJECT: '-- Select project --'
+    SELECT_TYPE: '-- Select type --'
+    CLOSE_NOT_ALLOWED: 'Only the ticket author, a project admin, or a project lead may close this ticket.'
+    STATUS_CHANGE_NOT_ALLOWED: 'The status may only be changed after the ticket has been saved.'
+    SELECT_ASSIGNEE: '-- Select assignee --'
+    ESTIMATE_DESCRIPTION: 'e.g. 4d, 5h 30m, 2w 3d'
+    TAB_ATTACHMENTS: 'Attachments'
+    TAB_COMMENTS: 'Comments'
+    TAB_LINKS: 'Linked tickets'
+    TAB_LOG: 'Activity log'
+    TAB_WORK_LOGS: 'Work logs'
+    ASSIGNED_SUBJECT: 'Ticket assigned: {ticket}'
+    ASSIGNED_BODY: 'Hello {firstname}, the ticket {ticket} "{summary}" has been assigned to you.'
+    CREATED_SUBJECT: 'New ticket: {ticket}'
+    CREATED_BODY: 'Hello {firstname}, a new ticket {ticket} "{summary}" has been created in your project.'
+    OVERDUE_SUBJECT: 'Ticket overdue: {ticket}'
+    OVERDUE_BODY: 'Hello {firstname}, the ticket {ticket} "{summary}" was due on {dueDate} and is still not closed.'
+    STALE_SUBJECT: 'Ticket still open: {ticket}'
+    STALE_BODY: 'Hello {firstname}, the ticket {ticket} "{summary}" has a start date of {startDate} but is still in status "Open".'
+    WORK_LOGS: 'Work logs'
+    LOG_ENTRIES: 'Activity log'
+    WATCHERS: 'Watchers'
+    COMMENT_NOTIFICATION_SUBJECT: 'New comment on {ticket}'
+    COMMENT_NOTIFICATION_BODY: 'Hello {firstname}, a new comment was added to ticket {ticket} "{summary}": {comment}'
+    SLA_ESCALATION_SUBJECT: 'SLA escalation: {ticket}'
+    SLA_ESCALATION_BODY: 'Hello {firstname}, the ticket {ticket} "{summary}" has been in progress for more than {days} days without activity.'
+    WORKLOG_REMINDER_SUBJECT: 'Work log reminder'
+    WORKLOG_REMINDER_BODY: 'Hello {firstname}, the following tickets have had no work logged in the past 7 days: {tickets}'
+    DUPLICATE_WARNING: 'Possible duplicates found:'
+    STATUS_CHANGED_SUBJECT: 'Status changed: {ticket}'
+    STATUS_CHANGED_BODY: 'Hello {firstname}, the status of ticket {ticket} "{summary}" has been changed to "{status}".'
+    LINK_NOTIFICATION_SUBJECT: 'Ticket linked: {ticket}'
+    LINK_NOTIFICATION_BODY: 'Hello {firstname}, the ticket {ticket} "{summary}" has been linked ({linkType}) to {targetTicket}.'
+    WORK_LOG_NOTIFICATION_SUBJECT: 'Work logged on {ticket}'
+    WORK_LOG_NOTIFICATION_BODY: 'Hello {firstname}, {time} of work has been logged on ticket {ticket} "{summary}".'
+    INACTIVE_SUBJECT: 'Ticket inactive: {ticket}'
+    INACTIVE_BODY: 'Hello {firstname}, the ticket {ticket} "{summary}" has not been updated in {days} days and is still open.'
+
+  Clesson\TicketSystem\Model\TicketLink:
+    SINGULARNAME: 'Ticket link'
+    PLURALNAME: 'Ticket links'
+    LINK_TYPE: 'Link type'
+    SOURCE_TICKET: 'Source ticket'
+    TARGET_TICKET: 'Target ticket'
+    SELECT_TICKET: '-- Select ticket --'
+
+  Clesson\TicketSystem\Model\TicketComment:
+    SINGULARNAME: 'Comment'
+    PLURALNAME: 'Comments'
+    COMMENT: 'Comment'
+    AUTHOR: 'Author'
+    PARENT_COMMENT: 'Reply to'
+    REPLIES: 'Replies'
+    REPLIES_COUNT: 'Replies'
+    TICKET: 'Ticket'
+    TAB_REPLIES: 'Replies'
+    UNKNOWN_AUTHOR: 'Unknown'
+
+  Clesson\TicketSystem\Model\TicketLog:
+    SINGULARNAME: 'Log entry'
+    PLURALNAME: 'Log entries'
+    MESSAGE_KEY: 'Message key'
+    MESSAGE_DATA: 'Message data'
+    MESSAGE: 'Message'
+    MEMBER: 'Member'
+    TICKET: 'Ticket'
+    CREATED: 'created this ticket'
+    STATUS_CHANGED: 'changed status from {old} to {new}'
+    PRIORITY_CHANGED: 'changed priority from {old} to {new}'
+    ASSIGNEE_CHANGED: 'assigned to {name}'
+    COMMENT_ADDED: 'added a comment'
+    FIELDS_CHANGED: 'changed: {fields}'
+    AUTO_CLOSED: 'was automatically closed'
+    LINK_ADDED: 'added a link: {type} → {ticket}'
+    WORK_LOGGED: 'logged {time} of work'
+    ARCHIVED: 'was archived'
+    RESTORED: 'was restored'
+
+  Clesson\TicketSystem\Model\WorkLog:
+    SINGULARNAME: 'Work log'
+    PLURALNAME: 'Work logs'
+    TIME_SPENT: 'Time spent'
+    TIME_SPENT_MINUTES: 'Time spent (minutes)'
+    TIME_SPENT_DESCRIPTION: 'e.g. 2h 30m, 1d 4h, 30m'
+    COMMENT: 'Comment'
+    AUTHOR: 'Author'
+    ACTIVITY: 'Activity'
+    SELECT_ACTIVITY: '-- Select activity --'
+    TICKET: 'Ticket'
+    OVER_BUDGET_SUBJECT: 'Time budget exceeded: {ticket}'
+    OVER_BUDGET_BODY: 'The ticket {ticket} "{summary}" has exceeded its time estimate. Estimated: {estimate}, logged: {logged}.'
+
+  Clesson\TicketSystem\Model\Activity:
+    SINGULARNAME: 'Activity'
+    PLURALNAME: 'Activities'
+    NAME: 'Name'
+    WORK_LOGS: 'Work logs'
+
+  Clesson\TicketSystem\Constant\TicketStatus:
+    OPEN: 'Open'
+    IN_PROGRESS: 'In progress'
+    IN_REVIEW: 'In review'
+    DONE: 'Done'
+    CLOSED: 'Closed'
+
+  Clesson\TicketSystem\Constant\TicketPriority:
+    NORMAL: 'Normal'
+    HIGH: 'High'
+    CRITICAL: 'Critical'
+
+  Clesson\TicketSystem\Constant\TicketLinkType:
+    RELATES_TO: 'relates to'
+    BLOCKS: 'blocks'
+    IS_BLOCKED_BY: 'is blocked by'
+    DUPLICATES: 'duplicates'
+    IS_DUPLICATED_BY: 'is duplicated by'
+    IS_PARENT_OF: 'is parent of'
+    IS_CHILD_OF: 'is child of'
+
+  Clesson\TicketSystem\Constant\ProjectRole:
+    PROJECT_ADMIN: 'Project admin'
+    PROJECT_LEAD: 'Project lead'
+    MEMBER: 'Member'
+    CLIENT: 'Client'
+
+  Clesson\TicketSystem\Model\ProjectMember:
+    SINGULARNAME: 'Project member'
+    PLURALNAME: 'Project members'
+    ROLE: 'Role'
+    MEMBER: 'Member'
+    EMAIL: 'Email'
+    ADDED_AT: 'Added at'
+    PROJECT: 'Project'
+    NOTIFY_ON_OWN_TICKET_STATUS_CHANGE: 'Notify when my ticket changes status'
+    NOTIFY_ON_ASSIGNED: 'Notify when a ticket is assigned to me'
+    NOTIFY_ON_COMMENT: 'Notify on new comments'
+    NOTIFY_ON_OVERDUE: 'Notify on overdue tickets'
+    NOTIFY_ON_SLA_ESCALATION: 'Notify on SLA escalation'
+    NOTIFY_ON_WORKLOG_REMINDER: 'Remind me to log work'
+    NOTIFY_ON_NEW_TICKET: 'Notify when a new ticket is created'
+    NOTIFY_ON_LINK: 'Notify when a ticket is linked'
+    NOTIFY_ON_WORK_LOG: 'Notify when work is logged'
+    SELECT_MEMBER: '-- Select member --'
+
+  Clesson\TicketSystem\Panel\RecentTicketsPanel:
+    TITLE: 'Recent tickets'
+
+  Clesson\TicketSystem\Controller\TicketSystemApiController:
+    NO_TICKETS: 'No tickets yet.'
+
+  Clesson\TicketSystem\Form\KanbanBoardField:
+    INVALID_STATUS: 'Invalid status'
+    TICKET_NOT_FOUND: 'Ticket not found'
+    NO_PERMISSION: 'No permission to edit this ticket'
+
+  Clesson\TicketSystem\Extension\MemberProjectSettingsExtension:
+    PROJECT_MEMBERSHIPS: 'Project settings'
+    TAB_TICKET_PROJECTS: 'Ticket Projects'
+
+  Clesson\TicketSystem\Form\GridField\GridFieldFilter_Project:
+    ALL_PROJECTS: 'All projects'
+    LABEL: 'Project'
+
+  Clesson\TicketSystem\Form\GridField\GridFieldFilter_TicketStatus:
+    ALL_STATUSES: 'All statuses'
+    LABEL: 'Status'
+
+  Clesson\TicketSystem\Form\GridField\GridFieldRestoreAction:
+    RESTORE: 'Restore'
+
+  Clesson\TicketSystem\Form\GridField\GridFieldArchiveAction:
+    ARCHIVE: 'Archive'
+
+  Clesson\TicketSystem\Form\GridField\GridFieldFilter_TicketType:
+    ALL_TYPES: 'All types'
+    LABEL: 'Type'
+
+  Clesson\TicketSystem\Form\GridField\GridFieldFilter_TicketPriority:
+    ALL_PRIORITIES: 'All priorities'
+    LABEL: 'Priority'
+
+  Clesson\TicketSystem\Model\TicketboardPage:
+    SINGULARNAME: 'Ticketboard'
+    PLURALNAME: 'Ticketboards'
+    PROJECT: 'Project'
+    SELECT_PROJECT: '-- All projects --'
+
+  Clesson\TicketSystem\Element\ElementTicketboard:
+    SINGULARNAME: 'Ticketboard'
+    PLURALNAME: 'Ticketboards'
+    TYPE: 'Ticketboard'
+    PROJECT: 'Project'
+    SELECT_PROJECT: '-- All projects --'
+    ALL_PROJECTS_SUMMARY: 'All projects'
+
+
+

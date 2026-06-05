@@ -1,0 +1,20 @@
+{
+  "compilerOptions": {
+    "target": "ES2017",
+    "module": "ESNext",
+    "moduleResolution": "node",
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "jsx": "react",
+    "lib": ["ES2019", "DOM"]
+  },
+  "include": [
+    "client/kanban/src/**/*.ts",
+    "client/ticketboard/src/**/*.ts",
+    "client/ticketboard/src/**/*.tsx"
+  ]
+}
+

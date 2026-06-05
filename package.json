@@ -1,0 +1,33 @@
+{
+  "name": "silverstripe-ticketsystem",
+  "private": true,
+  "scripts": {
+    "build:js": "rollup -c",
+    "build:css:kanban": "sass client/kanban/src/scss/kanban.scss client/kanban/dist/kanban.css --no-source-map",
+    "build:css:ticketboard": "sass client/ticketboard/src/scss/ticketboard.scss client/ticketboard/dist/ticketboard.css --no-source-map",
+    "build:css": "npm run build:css:kanban && npm run build:css:ticketboard",
+    "build": "npm run build:js && npm run build:css",
+    "watch:js": "rollup -c --watch",
+    "watch:css:kanban": "sass --watch client/kanban/src/scss/kanban.scss client/kanban/dist/kanban.css --no-source-map",
+    "watch:css:ticketboard": "sass --watch client/ticketboard/src/scss/ticketboard.scss client/ticketboard/dist/ticketboard.css --no-source-map",
+    "watch:css": "npm run watch:css:kanban & npm run watch:css:ticketboard",
+    "watch": "npm run watch:js & npm run watch:css"
+  },
+  "dependencies": {
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
+  },
+  "devDependencies": {
+    "@rollup/plugin-commonjs": "^28.0.0",
+    "@rollup/plugin-node-resolve": "^16.0.0",
+    "@rollup/plugin-replace": "^6.0.0",
+    "@rollup/plugin-typescript": "^12.0.0",
+    "@types/react": "^18.2.0",
+    "@types/react-dom": "^18.2.0",
+    "rollup": "^4.0.0",
+    "sass": "^1.0.0",
+    "tslib": "^2.6.0",
+    "typescript": "^5.4.0"
+  }
+}
+

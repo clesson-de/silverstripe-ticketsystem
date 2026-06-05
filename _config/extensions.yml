@@ -1,0 +1,8 @@
+---
+Name: ticketsystem-extensions
+---
+
+SilverStripe\Security\Member:
+  extensions:
+    - Clesson\TicketSystem\Extension\MemberProjectSettingsExtension
+

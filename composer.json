@@ -1,0 +1,37 @@
+{
+    "name": "clesson-de/silverstripe-ticketsystem",
+    "description": "A project-based ticket management system for Silverstripe CMS, similar to Jira.",
+    "type": "silverstripe-vendormodule",
+    "license": "BSD-3-Clause",
+    "keywords": ["silverstripe", "tickets", "project management", "issue tracker"],
+    "authors": [
+        {
+            "name": "Kai Feldmaier",
+            "email": "kai.feldmaier@clesson.de",
+            "homepage": "https://clesson.de"
+        }
+    ],
+    "require": {
+        "php": "^8.1",
+        "silverstripe/framework": "^6",
+        "silverstripe/admin": "^3",
+        "silverstripe/cms": "^6",
+        "clesson-de/silverstripe-dashboard": "^1",
+        "symbiote/silverstripe-gridfieldextensions": "^5"
+    },
+    "suggest": {
+        "dnadesign/silverstripe-elemental": "^6 — Required for the ElementTicketboard content element"
+    },
+    "autoload": {
+        "psr-4": {
+            "Clesson\\TicketSystem\\": "src/"
+        }
+    },
+    "extra": {
+        "expose": ["client/kanban/dist", "client/ticketboard/dist"]
+    },
+    "prefer-stable": true,
+    "minimum-stability": "dev"
+}
+
+

@@ -1,0 +1,15 @@
+---
+Name: ticketsystem-config
+---
+
+Clesson\TicketSystem\Task\TicketReminderTask:
+  cli_user_email: null
+
+---
+Name: ticketsystem-themes
+After:
+  - '#corethemes'
+---
+SilverStripe\View\SSViewer:
+  themes:
+    - 'clesson-de/silverstripe-ticketsystem:'

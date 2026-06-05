@@ -1,0 +1,598 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Clesson\TicketSystem\Controller;
+
+use Clesson\TicketSystem\Constant\TicketLinkType;
+use Clesson\TicketSystem\Constant\TicketPriority;
+use Clesson\TicketSystem\Constant\TicketStatus;
+use Clesson\TicketSystem\Constant\TicketType;
+use Clesson\TicketSystem\Model\Project;
+use Clesson\TicketSystem\Model\ProjectMember;
+use Clesson\TicketSystem\Model\Ticket;
+use Clesson\TicketSystem\Model\TicketComment;
+use Clesson\TicketSystem\Model\TicketLink;
+use Clesson\TicketSystem\Model\TicketLog;
+use SilverStripe\Assets\File;
+use SilverStripe\Assets\Upload;
+use SilverStripe\Control\Controller;
+use SilverStripe\Control\HTTPRequest;
+use SilverStripe\Control\HTTPResponse;
+use SilverStripe\Control\HTTPResponse_Exception;
+use SilverStripe\Security\Security;
+
+/**
+ * API controller for the frontend ticketboard component.
+ *
+ * Provides JSON endpoints to load board data and move tickets between columns.
+ *
+ * @package Clesson\TicketSystem
+ * @subpackage Controller
+ */
+class TicketboardApiController extends Controller
+{
+    /**
+     * @config
+     */
+    private static array $allowed_actions = [
+        'load',
+        'move',
+        'detail',
+        'update',
+        'addComment',
+        'uploadAttachment',
+        'projects',
+    ];
+
+    /**
+     * @config
+     */
+    private static array $url_handlers = [
+        'load' => 'load',
+        'move' => 'move',
+        'detail' => 'detail',
+        'update' => 'update',
+        'add-comment' => 'addComment',
+        'upload-attachment' => 'uploadAttachment',
+        'projects' => 'projects',
+    ];
+
+    /**
+     * Ensures only authenticated users can access this controller.
+     *
+     * @return void
+     */
+    protected function init(): void
+    {
+        parent::init();
+
+        if (!Security::getCurrentUser()) {
+            $response = HTTPResponse::create();
+            $response->setStatusCode(403);
+            $response->addHeader('Content-Type', 'application/json; charset=utf-8');
+            $response->setBody(json_encode(['success' => false, 'auth' => false, 'message' => 'Not logged in.']));
+
+            throw new HTTPResponse_Exception($response, 403);
+        }
+    }
+
+    /**
+     * Returns all available projects as JSON.
+     *
+     * @param HTTPRequest $request
+     * @return HTTPResponse
+     */
+    public function projects(HTTPRequest $request): HTTPResponse
+    {
+        $result = [];
+
+        foreach (Project::get()->sort('"Name" ASC') as $project) {
+            /** @var Project $project */
+            $result[] = [
+                'id' => $project->ID,
+                'name' => $project->Name,
+                'key' => $project->Key,
+            ];
+        }
+
+        return $this->jsonResponse(['success' => true, 'projects' => $result]);
+    }
+
+    /**
+     * Returns the board data as JSON with columns and tickets.
+     *
+     * @param HTTPRequest $request
+     * @return HTTPResponse
+     */
+    public function load(HTTPRequest $request): HTTPResponse
+    {
+        $projectId = (int) ($request->getVar('projectId') ?? 0);
+
+        if ($projectId <= 0) {
+            return $this->jsonResponse(['success' => false, 'message' => 'A project must be selected.']);
+        }
+
+        $statuses = [
+            TicketStatus::OPEN,
+            TicketStatus::IN_PROGRESS,
+            TicketStatus::IN_REVIEW,
+            TicketStatus::DONE,
+        ];
+
+        $columns = [];
+
+        foreach ($statuses as $status) {
+            $tickets = $this->loadTicketsForStatus($status, $projectId);
+            $columns[] = [
+                'key' => $status,
+                'label' => TicketStatus::label($status),
+                'tickets' => $tickets,
+            ];
+        }
+
+        return $this->jsonResponse(['success' => true, 'columns' => $columns]);
+    }
+
+    /**
+     * Moves a ticket to a new status.
+     *
+     * @param HTTPRequest $request
+     * @return HTTPResponse
+     */
+    public function move(HTTPRequest $request): HTTPResponse
+    {
+        $ticketId = (int) ($request->postVar('TicketID') ?? 0);
+        $newStatus = (string) ($request->postVar('NewStatus') ?? '');
+
+        if (!$ticketId || !$newStatus) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Missing parameters.']);
+        }
+
+        $validStatuses = array_keys(TicketStatus::options());
+
+        if (!in_array($newStatus, $validStatuses, true)) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Invalid status.']);
+        }
+
+        $ticket = Ticket::get()->byID($ticketId);
+
+        if (!$ticket) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Ticket not found.']);
+        }
+
+        if (!$ticket->canEdit()) {
+            return $this->jsonResponse(['success' => false, 'message' => 'No permission.']);
+        }
+
+        $ticket->Status = $newStatus;
+        $ticket->write();
+
+        return $this->jsonResponse(['success' => true]);
+    }
+
+    /**
+     * Returns detail data for a single ticket plus available options.
+     *
+     * @param HTTPRequest $request
+     * @return HTTPResponse
+     */
+    public function detail(HTTPRequest $request): HTTPResponse
+    {
+        $ticketId = (int) ($request->getVar('ticketId') ?? 0);
+
+        if (!$ticketId) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Missing ticket ID.']);
+        }
+
+        $ticket = Ticket::get()->byID($ticketId);
+
+        if (!$ticket) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Ticket not found.']);
+        }
+
+        if (!$ticket->canEdit()) {
+            return $this->jsonResponse(['success' => false, 'message' => 'No permission.']);
+        }
+
+        $priorities = [];
+        foreach (TicketPriority::options() as $value => $label) {
+            $priorities[] = ['value' => $value, 'label' => $label];
+        }
+
+        $types = [];
+        foreach (TicketType::options() as $value => $label) {
+            $types[] = ['value' => $value, 'label' => $label];
+        }
+
+        $assignees = $this->buildAssigneeOptions($ticket);
+
+        return $this->jsonResponse([
+            'success' => true,
+            'ticket' => [
+                'id' => $ticket->ID,
+                'ticketNumber' => $ticket->TicketNumber,
+                'summary' => $ticket->Summary,
+                'description' => $ticket->Description ?: '',
+                'priority' => $ticket->Priority,
+                'ticketType' => $ticket->TicketType,
+                'assigneeId' => (int) $ticket->AssigneeID,
+            ],
+            'priorities' => $priorities,
+            'types' => $types,
+            'assignees' => $assignees,
+            'comments' => $this->buildCommentTree($ticket),
+            'links' => $this->buildLinks($ticket),
+            'attachments' => $this->buildAttachments($ticket),
+            'activityLog' => $this->buildActivityLog($ticket),
+        ]);
+    }
+
+    /**
+     * Updates a ticket's summary, description, priority, and type.
+     *
+     * @param HTTPRequest $request
+     * @return HTTPResponse
+     */
+    public function update(HTTPRequest $request): HTTPResponse
+    {
+        $ticketId = (int) ($request->postVar('TicketID') ?? 0);
+
+        if (!$ticketId) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Missing ticket ID.']);
+        }
+
+        $ticket = Ticket::get()->byID($ticketId);
+
+        if (!$ticket) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Ticket not found.']);
+        }
+
+        if (!$ticket->canEdit()) {
+            return $this->jsonResponse(['success' => false, 'message' => 'No permission.']);
+        }
+
+        $summary = (string) ($request->postVar('Summary') ?? '');
+        $description = (string) ($request->postVar('Description') ?? '');
+        $priority = (string) ($request->postVar('Priority') ?? '');
+        $ticketType = (string) ($request->postVar('TicketType') ?? '');
+        $assigneeId = (int) ($request->postVar('AssigneeID') ?? 0);
+
+        if (!$summary) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Summary is required.']);
+        }
+
+        $validPriorities = array_keys(TicketPriority::options());
+        if ($priority && $priority !== $ticket->Priority && !in_array($priority, $validPriorities, true)) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Invalid priority.']);
+        }
+
+        $validTypes = array_keys(TicketType::options());
+        if ($ticketType && $ticketType !== $ticket->TicketType && !in_array($ticketType, $validTypes, true)) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Invalid type.']);
+        }
+
+        $ticket->Summary = $summary;
+        $ticket->Description = $description;
+        $ticket->AssigneeID = $assigneeId;
+
+        if ($priority) {
+            $ticket->Priority = $priority;
+        }
+
+        if ($ticketType) {
+            $ticket->TicketType = $ticketType;
+        }
+
+        $ticket->write();
+
+        return $this->jsonResponse(['success' => true]);
+    }
+
+    /**
+     * Adds a comment (or reply) to a ticket.
+     *
+     * @param HTTPRequest $request
+     * @return HTTPResponse
+     */
+    public function addComment(HTTPRequest $request): HTTPResponse
+    {
+        $ticketId = (int) ($request->postVar('TicketID') ?? 0);
+        $commentText = (string) ($request->postVar('Comment') ?? '');
+        $parentCommentId = (int) ($request->postVar('ParentCommentID') ?? 0);
+
+        if (!$ticketId || !$commentText) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Missing parameters.']);
+        }
+
+        $ticket = Ticket::get()->byID($ticketId);
+
+        if (!$ticket) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Ticket not found.']);
+        }
+
+        if (!$ticket->canEdit()) {
+            return $this->jsonResponse(['success' => false, 'message' => 'No permission.']);
+        }
+
+        $comment = TicketComment::create();
+        $comment->Comment = $commentText;
+        $comment->TicketID = $ticketId;
+
+        if ($parentCommentId > 0) {
+            $comment->ParentCommentID = $parentCommentId;
+        }
+
+        $comment->write();
+
+        return $this->jsonResponse([
+            'success' => true,
+            'comments' => $this->buildCommentTree($ticket),
+        ]);
+    }
+
+    /**
+     * Uploads file attachments to a ticket.
+     *
+     * @param HTTPRequest $request
+     * @return HTTPResponse
+     */
+    public function uploadAttachment(HTTPRequest $request): HTTPResponse
+    {
+        $ticketId = (int) ($request->postVar('TicketID') ?? 0);
+
+        if (!$ticketId) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Missing ticket ID.']);
+        }
+
+        $ticket = Ticket::get()->byID($ticketId);
+
+        if (!$ticket) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Ticket not found.']);
+        }
+
+        if (!$ticket->canEdit()) {
+            return $this->jsonResponse(['success' => false, 'message' => 'No permission.']);
+        }
+
+        $files = $request->postVar('Files');
+
+        if (empty($_FILES['Files'])) {
+            return $this->jsonResponse(['success' => false, 'message' => 'No files uploaded.']);
+        }
+
+        $uploadedFiles = $_FILES['Files'];
+        $count = is_array($uploadedFiles['name']) ? count($uploadedFiles['name']) : 1;
+
+        for ($i = 0; $i < $count; $i++) {
+            $tmpFile = [
+                'name' => is_array($uploadedFiles['name']) ? $uploadedFiles['name'][$i] : $uploadedFiles['name'],
+                'type' => is_array($uploadedFiles['type']) ? $uploadedFiles['type'][$i] : $uploadedFiles['type'],
+                'tmp_name' => is_array($uploadedFiles['tmp_name']) ? $uploadedFiles['tmp_name'][$i] : $uploadedFiles['tmp_name'],
+                'error' => is_array($uploadedFiles['error']) ? $uploadedFiles['error'][$i] : $uploadedFiles['error'],
+                'size' => is_array($uploadedFiles['size']) ? $uploadedFiles['size'][$i] : $uploadedFiles['size'],
+            ];
+
+            if ($tmpFile['error'] !== UPLOAD_ERR_OK) {
+                continue;
+            }
+
+            $file = File::create();
+            $upload = Upload::create();
+            $upload->loadIntoFile($tmpFile, $file, 'Tickets/' . $ticket->TicketNumber);
+
+            if ($file->isInDB()) {
+                $ticket->Attachments()->add($file);
+            }
+        }
+
+        return $this->jsonResponse([
+            'success' => true,
+            'attachments' => $this->buildAttachments($ticket),
+        ]);
+    }
+
+    /**
+     * Builds a hierarchical comment tree for a ticket.
+     *
+     * @param Ticket $ticket
+     * @return array<int, array<string, mixed>>
+     */
+    private function buildCommentTree(Ticket $ticket): array
+    {
+        $topLevel = TicketComment::get()->filter([
+            'TicketID' => $ticket->ID,
+            'ParentCommentID' => 0,
+        ])->sort('"Created" ASC');
+
+        $result = [];
+
+        foreach ($topLevel as $comment) {
+            $result[] = $this->serializeComment($comment);
+        }
+
+        return $result;
+    }
+
+    /**
+     * Serializes a comment with its replies recursively.
+     *
+     * @param TicketComment $comment
+     * @return array<string, mixed>
+     */
+    private function serializeComment(TicketComment $comment): array
+    {
+        $replies = [];
+
+        foreach ($comment->Replies()->sort('"Created" ASC') as $reply) {
+            $replies[] = $this->serializeComment($reply);
+        }
+
+        return [
+            'id' => $comment->ID,
+            'author' => $comment->Author()?->getName() ?? 'Unknown',
+            'comment' => (string) $comment->Comment,
+            'created' => $comment->dbObject('Created')->Ago(),
+            'replies' => $replies,
+        ];
+    }
+
+    /**
+     * Builds the links array for a ticket.
+     *
+     * @param Ticket $ticket
+     * @return array<int, array<string, mixed>>
+     */
+    private function buildLinks(Ticket $ticket): array
+    {
+        $result = [];
+
+        foreach ($ticket->Links() as $link) {
+            /** @var TicketLink $link */
+            $target = $link->TargetTicket();
+            $result[] = [
+                'id' => $link->ID,
+                'linkType' => TicketLinkType::label($link->LinkType),
+                'targetTicketNumber' => $target?->TicketNumber ?? '',
+                'targetTicketSummary' => $target?->Summary ?? '',
+                'targetTicketId' => (int) $link->TargetTicketID,
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * Builds the attachments array for a ticket.
+     *
+     * @param Ticket $ticket
+     * @return array<int, array<string, mixed>>
+     */
+    private function buildAttachments(Ticket $ticket): array
+    {
+        $result = [];
+
+        foreach ($ticket->Attachments() as $file) {
+            /** @var File $file */
+            $result[] = [
+                'id' => $file->ID,
+                'name' => $file->Name,
+                'size' => $file->getSize(),
+                'url' => $file->getAbsoluteURL(),
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * Builds the assignee options for a ticket's project members.
+     *
+     * @param Ticket $ticket
+     * @return array<int, array<string, string>>
+     */
+    private function buildAssigneeOptions(Ticket $ticket): array
+    {
+        $result = [];
+
+        if (!$ticket->ProjectID) {
+            return $result;
+        }
+
+        $memberships = ProjectMember::get()->filter(['ProjectID' => $ticket->ProjectID]);
+
+        foreach ($memberships as $membership) {
+            /** @var ProjectMember $membership */
+            $member = $membership->Member();
+
+            if ($member && $member->exists()) {
+                $result[] = [
+                    'value' => (string) $member->ID,
+                    'label' => $member->getName(),
+                ];
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * Builds the activity log array for a ticket.
+     *
+     * @param Ticket $ticket
+     * @return array<int, array<string, mixed>>
+     */
+    private function buildActivityLog(Ticket $ticket): array
+    {
+        $result = [];
+
+        foreach ($ticket->LogEntries()->sort('"Created" DESC') as $entry) {
+            /** @var TicketLog $entry */
+            $data = $entry->getDecodedData();
+
+            $oldValue = $data['old'] ?? null;
+            $newValue = $data['new'] ?? $data['name'] ?? null;
+
+            $result[] = [
+                'id' => $entry->ID,
+                'author' => $entry->Member()?->getName() ?? 'System',
+                'message' => $entry->getMessage(),
+                'created' => $entry->dbObject('Created')->Ago(),
+                'oldValue' => $oldValue,
+                'newValue' => $newValue,
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * Loads tickets for a given status and optional project filter.
+     *
+     * @param string $status
+     * @param int $projectId
+     * @return array<int, array<string, mixed>>
+     */
+    private function loadTicketsForStatus(string $status, int $projectId): array
+    {
+        $filter = ['Status' => $status, 'ArchivedAt' => null];
+
+        if ($projectId > 0) {
+            $filter['ProjectID'] = $projectId;
+        }
+
+        $tickets = Ticket::get()->filter($filter)->sort('"Priority" DESC, "Created" DESC');
+        $result = [];
+
+        foreach ($tickets as $ticket) {
+            /** @var Ticket $ticket */
+            $result[] = [
+                'id' => $ticket->ID,
+                'ticketNumber' => $ticket->TicketNumber,
+                'summary' => $ticket->Summary,
+                'status' => $ticket->Status,
+                'priority' => $ticket->Priority,
+                'assignee' => $ticket->Assignee()?->getName(),
+                'ticketType' => TicketType::label($ticket->TicketType),
+                'ticketTypeKey' => $ticket->TicketType ?: '',
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * Returns a JSON HTTP response.
+     *
+     * @param array<string, mixed> $data
+     * @return HTTPResponse
+     */
+    private function jsonResponse(array $data): HTTPResponse
+    {
+        $response = HTTPResponse::create();
+        $response->addHeader('Content-Type', 'application/json; charset=utf-8');
+        $response->setBody(json_encode($data));
+
+        return $response;
+    }
+}

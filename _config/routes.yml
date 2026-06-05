@@ -1,0 +1,11 @@
+---
+Name: ticketsystem-routes
+After:
+  - '#rootroutes'
+  - '#coreroutes'
+---
+SilverStripe\Control\Director:
+  rules:
+    'ticketsystem-api': 'Clesson\TicketSystem\Controller\TicketSystemApiController'
+    'ticketboard-api': 'Clesson\TicketSystem\Controller\TicketboardApiController'
+
