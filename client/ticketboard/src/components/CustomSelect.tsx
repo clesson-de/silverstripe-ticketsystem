@@ -10,12 +10,13 @@ interface CustomSelectProps {
     value: string | number;
     onChange: (value: string | number) => void;
     id?: string;
+    className?: string;
 }
 
 /**
  * A custom select that looks like plain text with a dropdown arrow.
  */
-export const CustomSelect: React.FC<CustomSelectProps> = ({ options, value, onChange, id }) => {
+export const CustomSelect: React.FC<CustomSelectProps> = ({ options, value, onChange, id, className }) => {
     const [open, setOpen] = useState(false);
     const ref = useRef<HTMLDivElement>(null);
 
@@ -54,7 +55,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({ options, value, onCh
     }, []);
 
     return (
-        <div className="tb-custom-select" ref={ref} id={id}>
+        <div className={`tb-custom-select ${className ?? ''}`.trim()} ref={ref} id={id}>
             <button
                 type="button"
                 className={`tb-custom-select__trigger ${open ? 'tb-custom-select__trigger--open' : ''}`}

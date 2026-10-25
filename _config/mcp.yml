@@ -1,0 +1,5 @@
+---
+Name: ticketsystem-mcp
+---
+Clesson\TicketSystem\Controller\TicketMcpController:
+  allowed_hosts: []

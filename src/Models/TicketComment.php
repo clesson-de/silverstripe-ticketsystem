@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Clesson\TicketSystem\Model;
 
-use Clesson\TicketSystem\Constant\TicketPermission;
+use Clesson\TicketSystem\Service\TicketAccessPolicy;
 use Clesson\TicketSystem\Model\ProjectMember;
 use Clesson\TicketSystem\Service\NotificationFacade;
 use SilverStripe\Core\Validation\ValidationResult;
@@ -16,7 +16,6 @@ use SilverStripe\Forms\TextareaField;
 use SilverStripe\ORM\DataObject;
 use SilverStripe\ORM\HasManyList;
 use SilverStripe\Security\Member;
-use SilverStripe\Security\Permission;
 use SilverStripe\Security\Security;
 
 /**
@@ -198,6 +197,29 @@ class TicketComment extends DataObject
             ));
         }
 
+        $ticket = $this->TicketID ? $this->Ticket() : $this->ParentComment()?->Ticket();
+        if (!$ticket || !$ticket->exists() || $ticket->isArchived() || !TicketAccessPolicy::canAccessTicket($ticket)) {
+            $result->addError(_t(
+                __CLASS__ . '.TICKET_ACCESS_DENIED',
+                'You do not have access to the selected ticket.'
+            ));
+        }
+
+        if ($this->ParentCommentID) {
+            $parent = $this->ParentComment();
+            if (
+                !$parent
+                || !$parent->exists()
+                || !TicketAccessPolicy::canAccessTicket($parent->Ticket())
+                || ($this->TicketID > 0 && (int) $parent->TicketID !== (int) $this->TicketID)
+            ) {
+                $result->addError(_t(
+                    __CLASS__ . '.PARENT_TICKET_MISMATCH',
+                    'A reply must belong to the same ticket as its parent comment.'
+                ));
+            }
+        }
+
         return $result;
     }
 
@@ -301,7 +323,7 @@ class TicketComment extends DataObject
         $summary = $ticket->Summary;
         $commentExcerpt = $this->getCommentExcerpt();
 
-        NotificationFacade::create()->sendLocalizedInfo($recipients, function (Member $recipient) use ($ticketNumber, $summary, $commentExcerpt): array {
+        NotificationFacade::create()->sendTicketLocalizedInfo($ticket, $recipients, 'NotifyOnComment', function (Member $recipient) use ($ticketNumber, $summary, $commentExcerpt): array {
             $subject = _t(
                 Ticket::class . '.COMMENT_NOTIFICATION_SUBJECT',
                 'New comment on {ticket}',
@@ -375,7 +397,7 @@ class TicketComment extends DataObject
             $repliesField = GridField::create(
                 'Replies',
                 $this->fieldLabel('Replies'),
-                $this->Replies(),
+                $this->Replies()->filter('TicketID', $this->TicketID),
                 GridFieldConfig_RepliesInComment::create()
             );
 
@@ -398,14 +420,16 @@ class TicketComment extends DataObject
      */
     public function canCreate($member = null, $context = []): bool
     {
-        if ($this->TicketID) {
-            $ticket = $this->Ticket();
-            if ($ticket && $ticket->isArchived()) {
-                return false;
-            }
-        }
+        $parent = $context['Parent'] ?? null;
+        $ticket = match (true) {
+            $parent instanceof Ticket => $parent,
+            $parent instanceof self => $parent->exists() ? $parent->Ticket() : null,
+            default => $this->TicketID ? $this->Ticket() : $this->ParentComment()?->Ticket(),
+        };
 
-        return Permission::check([TicketPermission::ADMIN, TicketPermission::USER], 'any', $member);
+        return $ticket instanceof Ticket
+            && !$ticket->isArchived()
+            && TicketAccessPolicy::canAccessTicket($ticket, $member);
     }
 
     /**
@@ -416,11 +440,19 @@ class TicketComment extends DataObject
      */
     public function canEdit($member = null): bool
     {
-        if (Permission::check(TicketPermission::ADMIN, 'any', $member)) {
-            return true;
+        if (!$this->isInDB()) {
+            return $this->canCreate($member);
         }
 
         $currentUser = $member ?: Security::getCurrentUser();
+        $ticket = $this->Ticket();
+        if (!$ticket || !$ticket->exists() || !TicketAccessPolicy::canAccessTicket($ticket, $currentUser)) {
+            return false;
+        }
+
+        if (TicketAccessPolicy::isAdministrator($currentUser)) {
+            return true;
+        }
 
         return $currentUser && $currentUser->ID === $this->AuthorID;
     }
@@ -433,7 +465,8 @@ class TicketComment extends DataObject
      */
     public function canDelete($member = null): bool
     {
-        return Permission::check(TicketPermission::ADMIN, 'any', $member);
+        return TicketAccessPolicy::isAdministrator($member)
+            && TicketAccessPolicy::canAccessTicket($this->Ticket(), $member);
     }
 
     /**
@@ -444,7 +477,11 @@ class TicketComment extends DataObject
      */
     public function canView($member = null): bool
     {
-        return Permission::check([TicketPermission::ADMIN, TicketPermission::USER], 'any', $member);
+        if (!$this->isInDB()) {
+            return $this->canCreate($member);
+        }
+
+        $ticket = $this->Ticket();
+        return $ticket && $ticket->exists() && TicketAccessPolicy::canAccessTicket($ticket, $member);
     }
 }
-

@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Clesson\TicketSystem\Model;
 
 use Clesson\TicketSystem\Constant\ProjectRole;
-use Clesson\TicketSystem\Constant\TicketPermission;
 use Clesson\TicketSystem\Constant\TicketPriority;
 use Clesson\TicketSystem\Constant\TicketStatus;
 use Clesson\TicketSystem\Constant\TicketType;
 use Clesson\TicketSystem\Helper\TimeEstimateHelper;
 use Clesson\TicketSystem\Service\NotificationFacade;
+use Clesson\TicketSystem\Service\TicketReminderStateService;
+use Clesson\TicketSystem\Service\TicketAttachmentProtectionService;
+use Clesson\TicketSystem\Service\TicketAccessPolicy;
 use SilverStripe\AssetAdmin\Forms\UploadField;
 use SilverStripe\Assets\File;
 use SilverStripe\Forms\DateField;
@@ -30,11 +32,13 @@ use SilverStripe\ORM\DataObject;
 use SilverStripe\ORM\FieldType\DBDatetime;
 use SilverStripe\ORM\HasManyList;
 use SilverStripe\ORM\ManyManyList;
+use SilverStripe\ORM\Relation;
+use SilverStripe\ORM\RelationList;
 use SilverStripe\Model\List\ArrayList;
 use SilverStripe\Core\Validation\ValidationResult;
 use SilverStripe\Security\Member;
-use SilverStripe\Security\Permission;
 use SilverStripe\Security\Security;
+use RuntimeException;
 
 /**
  * A ticket (issue/Vorgang) within a project.
@@ -62,7 +66,7 @@ use SilverStripe\Security\Security;
  * @method HasManyList|TicketComment[] Comments()
  * @method HasManyList|TicketLog[] LogEntries()
  * @method HasManyList|WorkLog[] WorkLogs()
- * @method ManyManyList|File[] Attachments()
+ * @method Relation<File>|File[] Attachments()
  * @method ManyManyList|Member[] Watchers()
  *
  * @property-read string $Title
@@ -243,6 +247,28 @@ class Ticket extends DataObject
     }
 
     /**
+     * Protects selected files as soon as they are attached to a ticket.
+     *
+     * @return Relation<File>
+     */
+    public function Attachments(): Relation
+    {
+        /** @var Relation<File> $attachments */
+        $attachments = $this->getManyManyComponents('Attachments');
+        if ($attachments instanceof RelationList) {
+            $attachments->addCallbacks()->add(static function (RelationList $list, mixed $item): void {
+                $file = $item instanceof File
+                    ? $item
+                    : (is_numeric($item) ? $list->byID((int) $item) : null);
+                if ($file instanceof File && $file->isInDB()) {
+                    (new TicketAttachmentProtectionService())->protect($file);
+                }
+            });
+        }
+        return $attachments;
+    }
+
+    /**
      * Returns all comments in tree order (parent followed by its replies, recursively).
      *
      * @return ArrayList
@@ -337,6 +363,56 @@ class Ticket extends DataObject
                 '{name} is required',
                 ['name' => $this->fieldLabel('Project')]
             ));
+        } elseif (!Project::get()->byID((int) $this->ProjectID)) {
+            $result->addError(_t(
+                __CLASS__ . '.PROJECT_INVALID',
+                'The selected project does not exist.'
+            ));
+        } elseif (!TicketAccessPolicy::canAccessProject((int) $this->ProjectID)) {
+            $result->addError(_t(
+                __CLASS__ . '.PROJECT_ACCESS_DENIED',
+                'You must be a member of the selected project to create or move tickets there.'
+            ));
+        }
+
+        if (
+            $this->AssigneeID
+            && $this->ProjectID
+            && (
+                !$this->isInDB()
+                || $this->isChanged('AssigneeID')
+                || $this->isChanged('ProjectID')
+            )
+        ) {
+            $assignee = $this->Assignee();
+            $membership = ProjectMember::get()->filter([
+                'ProjectID' => $this->ProjectID,
+                'MemberID' => $this->AssigneeID,
+            ])->first();
+            if (
+                !$membership
+                || !$assignee
+                || !TicketAccessPolicy::canAccessProject((int) $this->ProjectID, $assignee)
+            ) {
+                $result->addError(_t(
+                    __CLASS__ . '.ASSIGNEE_PROJECT_ACCESS_DENIED',
+                    'The assignee must have ticket access to the selected project.'
+                ));
+            }
+        }
+
+        if ($this->isInDB() && $this->isChanged('ProjectID') && !TicketAccessPolicy::isAdministrator()) {
+            $result->addError(_t(
+                __CLASS__ . '.PROJECT_CHANGE_ADMIN_ONLY',
+                'Only ticket administrators may change a ticket project.'
+            ));
+        }
+
+        if ($this->isInDB() && !TicketAccessPolicy::canEditTicket($this)) {
+            $result->addError(_t(
+                __CLASS__ . '.SOURCE_PROJECT_ACCESS_DENIED',
+                'You must have access to the ticket\'s existing project to edit it.'
+            ));
         }
 
         if ($this->isChanged('Status') && $this->Status === TicketStatus::CLOSED) {
@@ -406,6 +482,8 @@ class Ticket extends DataObject
     public function onAfterWrite(): void
     {
         parent::onAfterWrite();
+        (new TicketReminderStateService())->syncTicket($this);
+        $this->protectAttachments();
 
         if ($this->isNewRecord) {
             TicketLog::log($this, 'CREATED');
@@ -425,6 +503,28 @@ class Ticket extends DataObject
 
         if (in_array('Status', $this->changedFieldNames, true)) {
             $this->notifyAuthorOnStatusChange();
+        }
+    }
+
+    /**
+     * Removes technical reminder history only after permanent ticket deletion.
+     */
+    protected function onAfterDelete(): void
+    {
+        parent::onAfterDelete();
+
+        TicketReminderState::get()->filter('TicketID', $this->ID)->removeAll();
+        TicketReminderDelivery::get()->filter('TicketID', $this->ID)->removeAll();
+    }
+
+    /**
+     * Protects existing-file selections and uploaded attachments after relation writes.
+     */
+    private function protectAttachments(): void
+    {
+        $protection = new TicketAttachmentProtectionService();
+        foreach ($this->Attachments() as $file) {
+            $protection->protect($file);
         }
     }
 
@@ -489,7 +589,7 @@ class Ticket extends DataObject
         $ticketNumber = $this->TicketNumber;
         $summary = $this->Summary;
 
-        NotificationFacade::create()->sendLocalizedInfo([$assignee], function (Member $recipient) use ($ticketNumber, $summary): array {
+        NotificationFacade::create()->sendTicketLocalizedInfo($this, [$assignee], 'NotifyOnAssigned', function (Member $recipient) use ($ticketNumber, $summary): array {
             $subject = _t(
                 Ticket::class . '.ASSIGNED_SUBJECT',
                 'Ticket assigned: {ticket}',
@@ -546,7 +646,7 @@ class Ticket extends DataObject
         $summary = $this->Summary;
         $newStatus = TicketStatus::label($this->Status);
 
-        NotificationFacade::create()->sendLocalizedInfo([$author], function (Member $recipient) use ($ticketNumber, $summary, $newStatus): array {
+        NotificationFacade::create()->sendTicketLocalizedInfo($this, [$author], 'NotifyOnOwnTicketStatusChange', function (Member $recipient) use ($ticketNumber, $summary, $newStatus): array {
             $subject = _t(
                 Ticket::class . '.STATUS_CHANGED_SUBJECT',
                 'Status changed: {ticket}',
@@ -614,7 +714,7 @@ class Ticket extends DataObject
         $ticketNumber = $this->TicketNumber;
         $summary = $this->Summary;
 
-        NotificationFacade::create()->sendLocalizedInfo($recipients, function (Member $recipient) use ($ticketNumber, $summary): array {
+        NotificationFacade::create()->sendTicketLocalizedInfo($this, $recipients, 'NotifyOnNewTicket', function (Member $recipient) use ($ticketNumber, $summary): array {
             $subject = _t(
                 Ticket::class . '.CREATED_SUBJECT',
                 'New ticket: {ticket}',
@@ -723,8 +823,11 @@ class Ticket extends DataObject
         $projectField = DropdownField::create(
             'ProjectID',
             $this->fieldLabel('Project'),
-            Project::get()->map('ID', 'Name')
+            TicketAccessPolicy::accessibleProjects()->map('ID', 'Name')
         )->setEmptyString(_t(__CLASS__ . '.SELECT_PROJECT', '-- Select project --'));
+        if ($this->isInDB() && !TicketAccessPolicy::isAdministrator()) {
+            $projectField->setDisabled(true);
+        }
 
         /** @var DropdownField $ticketTypeField */
         $ticketTypeField = DropdownField::create(
@@ -746,7 +849,9 @@ class Ticket extends DataObject
         $assigneeField = DropdownField::create(
             'AssigneeID',
             $this->fieldLabel('Assignee'),
-            Member::get()->map('ID', 'Name')
+            ProjectMember::get()
+                ->filter('ProjectID', $this->ProjectID)
+                ->map('MemberID', 'Member.Name')
         )->setEmptyString(_t(__CLASS__ . '.SELECT_ASSIGNEE', '-- Select assignee --'));
 
         /** @var DateField $startDateField */
@@ -836,10 +941,15 @@ class Ticket extends DataObject
             );
 
             /** @var GridField $linksField */
+            $visibleLinks = $this->Links();
+            $accessibleTicketIDs = TicketAccessPolicy::accessibleTickets()->column('ID');
+            $visibleLinks = $accessibleTicketIDs
+                ? $visibleLinks->filter('TargetTicketID', $accessibleTicketIDs)
+                : $visibleLinks->filter('ID', 0);
             $linksField = GridField::create(
                 'Links',
                 '',
-                $this->Links(),
+                $visibleLinks,
                 GridFieldConfig_LinksInTicket::create()
             );
 
@@ -878,7 +988,10 @@ class Ticket extends DataObject
             $watchersField = ListboxField::create(
                 'Watchers',
                 $this->fieldLabel('Watchers'),
-                Member::get()->map('ID', 'Name')->toArray()
+                ProjectMember::get()
+                    ->filter('ProjectID', $this->ProjectID)
+                    ->map('MemberID', 'Member.Name')
+                    ->toArray()
             );
 
             $fields->addFieldToTab('Root.Main', $watchersField);
@@ -900,7 +1013,7 @@ class Ticket extends DataObject
             return null;
         }
 
-        $similar = Ticket::get()
+        $similar = TicketAccessPolicy::accessibleTickets()
             ->filterAny(['Summary:PartialMatch' => array_values($words)])
             ->filter('Status:not', TicketStatus::CLOSED)
             ->exclude('ID', $this->ID)
@@ -932,11 +1045,11 @@ class Ticket extends DataObject
      */
     public function canCreate($member = null, $context = []): bool
     {
-        return Permission::check([TicketPermission::ADMIN, TicketPermission::USER], 'any', $member);
+        return TicketAccessPolicy::hasTicketPermission($member);
     }
 
     /**
-     * Ticket users and ticket admins may edit tickets.
+     * Ticket users may edit tickets in their persisted source project; admins have global access.
      * Archived tickets cannot be edited.
      *
      * @param mixed $member
@@ -948,7 +1061,7 @@ class Ticket extends DataObject
             return false;
         }
 
-        return Permission::check([TicketPermission::ADMIN, TicketPermission::USER], 'any', $member);
+        return TicketAccessPolicy::canEditTicket($this, $member);
     }
 
     /**
@@ -963,8 +1076,21 @@ class Ticket extends DataObject
         if (!$this->isArchived()) {
             return false;
         }
+        return TicketAccessPolicy::isAdministrator($member)
+            && TicketAccessPolicy::canAccessTicket($this, $member);
+    }
 
-        return Permission::check(TicketPermission::ADMIN, 'any', $member);
+    /**
+     * Only administrators may restore archived tickets.
+     *
+     * @param mixed $member
+     * @return bool
+     */
+    public function canRestore($member = null): bool
+    {
+        return $this->isArchived()
+            && TicketAccessPolicy::isAdministrator($member)
+            && TicketAccessPolicy::canAccessTicket($this, $member);
     }
 
     /**
@@ -975,7 +1101,7 @@ class Ticket extends DataObject
      */
     public function canView($member = null): bool
     {
-        return Permission::check([TicketPermission::ADMIN, TicketPermission::USER], 'any', $member);
+        return TicketAccessPolicy::canAccessTicket($this, $member);
     }
 
     /**
@@ -993,7 +1119,11 @@ class Ticket extends DataObject
             return false;
         }
 
-        if (Permission::check(TicketPermission::ADMIN, 'any', $currentUser)) {
+        if (!TicketAccessPolicy::canAccessTicket($this, $currentUser)) {
+            return false;
+        }
+
+        if (TicketAccessPolicy::isAdministrator($currentUser)) {
             return true;
         }
 
@@ -1035,6 +1165,9 @@ class Ticket extends DataObject
      */
     public function archive(): void
     {
+        if (!$this->canEdit()) {
+            throw new RuntimeException('Only a ticket editor may archive this ticket.');
+        }
         $this->ArchivedAt = DBDatetime::now()->getValue();
         $this->write();
         TicketLog::log($this, 'ARCHIVED');
@@ -1047,12 +1180,11 @@ class Ticket extends DataObject
      */
     public function restore(): void
     {
+        if (!$this->canRestore()) {
+            throw new RuntimeException('Only a ticket administrator may restore this ticket.');
+        }
         $this->ArchivedAt = null;
         $this->write();
         TicketLog::log($this, 'RESTORED');
     }
 }
-
-
-
-

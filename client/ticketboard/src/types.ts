@@ -155,3 +155,20 @@ export interface ApiResponse {
     attachments?: Attachment[];
 }
 
+/**
+ * A ticket suggestion returned by the search endpoint.
+ */
+export interface TicketSuggestion {
+    id: number;
+    ticketNumber: string;
+    summary: string;
+}
+
+/**
+ * API response for the ticket search endpoint.
+ */
+export interface TicketSearchResponse {
+    success: boolean;
+    results: TicketSuggestion[];
+}
+

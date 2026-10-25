@@ -7,6 +7,7 @@ namespace Clesson\TicketSystem\Controller;
 use Clesson\TicketSystem\Constant\TicketPriority;
 use Clesson\TicketSystem\Constant\TicketStatus;
 use Clesson\TicketSystem\Model\Ticket;
+use Clesson\TicketSystem\Service\TicketAccessPolicy;
 use SilverStripe\Control\Controller;
 use SilverStripe\Control\HTTPRequest;
 use SilverStripe\Control\HTTPResponse;
@@ -49,7 +50,7 @@ class TicketSystemApiController extends Controller
 
         $member = Security::getCurrentUser();
 
-        if (!$member) {
+        if (!$member || !TicketAccessPolicy::hasTicketPermission($member)) {
             $this->httpError(403, 'Not logged in.');
         }
 
@@ -65,8 +66,11 @@ class TicketSystemApiController extends Controller
      */
     public function recentTickets(HTTPRequest $request): HTTPResponse
     {
-        $limit = (int) ($request->getVar('limit') ?: 10);
-        $tickets = Ticket::get()->sort('"Created" DESC')->limit($limit);
+        $member = Security::getCurrentUser();
+        $limit = min(max((int) ($request->getVar('limit') ?: 10), 1), 50);
+        $tickets = TicketAccessPolicy::accessibleTickets($member)
+            ->sort('"Created" DESC')
+            ->limit($limit);
 
         $html = $this->buildTimestamp();
 
@@ -150,4 +154,3 @@ class TicketSystemApiController extends Controller
             . '</div>';
     }
 }
-

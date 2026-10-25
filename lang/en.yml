@@ -1,4 +1,28 @@
 en:
+  Clesson\TicketSystem\Service\TicketMcpAuthentication:
+    HTTPS_REQUIRED: 'HTTPS is required.'
+    UNAVAILABLE: 'The ticket MCP endpoint is not configured.'
+    UNAUTHORIZED: 'A valid bearer token is required.'
+    MEMBER_DENIED: 'The configured integration member is not permitted.'
+
+  Clesson\TicketSystem\Controller\TicketMcpController:
+    UNAVAILABLE: 'The ticket MCP endpoint is unavailable.'
+
+  Clesson\TicketSystem\Service\TicketMcpService:
+    VALIDATION_FAILED: 'The submitted ticket data failed model validation.'
+    INVALID_MEMBER: 'The integration member must be a persisted, non-administrative ticket user.'
+    ACCESS_DENIED: 'The requested record is unavailable or this operation is not permitted.'
+    INVALID_INPUT: 'The supplied tool input is invalid.'
+
+  Clesson\TicketSystem\Service\TicketMcpServer:
+    LIST_PROJECTS: 'List accessible projects with bounded pagination.'
+    LIST_TICKETS: 'Search accessible tickets with bounded pagination.'
+    GET_TICKET: 'Read a ticket with paginated comments, including archived tickets.'
+    CREATE_TICKET: 'Create a ticket in an accessible project.'
+    UPDATE_TICKET: 'Update allowed ticket fields without changing its project.'
+    ADD_COMMENT: 'Add a comment to a non-archived ticket.'
+    ASSIGN_TICKET: 'Assign a project member to a ticket, or use memberId 0 to unassign.'
+
   Clesson\TicketSystem\Common:
     ID: 'ID'
     CREATED: 'Created'
@@ -24,6 +48,9 @@ en:
     NOTIFICATION_SERVICE: 'Notification service'
     INACTIVE_THRESHOLD_DAYS: 'Inactive ticket reminder after days'
     INACTIVE_THRESHOLD_DAYS_DESCRIPTION: 'Set to 0 to disable inactive ticket reminders.'
+    REMINDER_COOLDOWN_HOURS: 'Reminder cooldown (hours)'
+    REMINDER_COOLDOWN_DESCRIPTION: 'Minimum hours between reminders for the same ticket, recipient, reason, and active episode.'
+    REMINDER_COOLDOWN_INVALID: 'Reminder cooldown must be at least one hour.'
     SELECT_NOTIFICATION_SERVICE: '-- Select notification service --'
     ACTIVITIES: 'Activities'
     TAB_DASHBOARD: 'Dashboard'
@@ -83,6 +110,11 @@ en:
     PROGRESS: 'Progress'
     ARCHIVED_AT: 'Archived at'
     SELECT_PROJECT: '-- Select project --'
+    PROJECT_INVALID: 'The selected project does not exist.'
+    PROJECT_ACCESS_DENIED: 'You must be a member of the selected project to create or move tickets there.'
+    ASSIGNEE_PROJECT_ACCESS_DENIED: 'The assignee must have ticket access to the selected project.'
+    PROJECT_CHANGE_ADMIN_ONLY: 'Only ticket administrators may change a ticket project.'
+    SOURCE_PROJECT_ACCESS_DENIED: 'You must have access to the ticket''s existing project to edit it.'
     SELECT_TYPE: '-- Select type --'
     CLOSE_NOT_ALLOWED: 'Only the ticket author, a project admin, or a project lead may close this ticket.'
     STATUS_CHANGE_NOT_ALLOWED: 'The status may only be changed after the ticket has been saved.'
@@ -127,6 +159,7 @@ en:
     SOURCE_TICKET: 'Source ticket'
     TARGET_TICKET: 'Target ticket'
     SELECT_TICKET: '-- Select ticket --'
+    TICKET_ACCESS_DENIED: 'You must be able to access both tickets to create or edit a link.'
 
   Clesson\TicketSystem\Model\TicketComment:
     SINGULARNAME: 'Comment'
@@ -137,6 +170,7 @@ en:
     REPLIES: 'Replies'
     REPLIES_COUNT: 'Replies'
     TICKET: 'Ticket'
+    TICKET_ACCESS_DENIED: 'You do not have access to the selected ticket.'
     TAB_REPLIES: 'Replies'
     UNKNOWN_AUTHOR: 'Unknown'
 
@@ -173,6 +207,30 @@ en:
     TICKET: 'Ticket'
     OVER_BUDGET_SUBJECT: 'Time budget exceeded: {ticket}'
     OVER_BUDGET_BODY: 'The ticket {ticket} "{summary}" has exceeded its time estimate. Estimated: {estimate}, logged: {logged}.'
+
+  Clesson\TicketSystem\Extension\TicketAttachmentExtension:
+    TICKET_PROTECTED: 'Ticket attachment protection'
+
+  Clesson\TicketSystem\Model\TicketReminderState:
+    REASON: 'Reminder reason'
+    EPISODE: 'Episode'
+    ACTIVE: 'Active'
+    TICKET: 'Ticket'
+    INVALID_STATE: 'Ticket reminder state requires a ticket, known reason, and episode.'
+
+  Clesson\TicketSystem\Model\TicketReminderDelivery:
+    REASON: 'Reminder reason'
+    EPISODE: 'Episode'
+    STATUS: 'Delivery status'
+    CLAIMTOKEN: 'Claim token'
+    DIAGNOSTIC: 'Diagnostic'
+    ATTEMPTCOUNT: 'Attempt count'
+    CLAIMEDAT: 'Claimed at'
+    SENTAT: 'Last accepted handoff'
+    NEXTELIGIBLEAT: 'Next eligible at'
+    TICKET: 'Ticket'
+    MEMBER: 'Recipient'
+    INVALID_DELIVERY: 'Ticket reminder delivery requires a complete tuple and known status.'
 
   Clesson\TicketSystem\Model\Activity:
     SINGULARNAME: 'Activity'
@@ -276,6 +334,3 @@ en:
     PROJECT: 'Project'
     SELECT_PROJECT: '-- All projects --'
     ALL_PROJECTS_SUMMARY: 'All projects'
-
-
-

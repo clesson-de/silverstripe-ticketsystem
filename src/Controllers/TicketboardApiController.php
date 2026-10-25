@@ -8,19 +8,20 @@ use Clesson\TicketSystem\Constant\TicketLinkType;
 use Clesson\TicketSystem\Constant\TicketPriority;
 use Clesson\TicketSystem\Constant\TicketStatus;
 use Clesson\TicketSystem\Constant\TicketType;
-use Clesson\TicketSystem\Model\Project;
 use Clesson\TicketSystem\Model\ProjectMember;
 use Clesson\TicketSystem\Model\Ticket;
 use Clesson\TicketSystem\Model\TicketComment;
 use Clesson\TicketSystem\Model\TicketLink;
 use Clesson\TicketSystem\Model\TicketLog;
+use Clesson\TicketSystem\Service\TicketAccessPolicy;
+use Clesson\TicketSystem\Service\TicketAttachmentProtectionService;
 use SilverStripe\Assets\File;
 use SilverStripe\Assets\Upload;
 use SilverStripe\Control\Controller;
 use SilverStripe\Control\HTTPRequest;
 use SilverStripe\Control\HTTPResponse;
 use SilverStripe\Control\HTTPResponse_Exception;
-use SilverStripe\Security\Security;
+use SilverStripe\Core\Validation\ValidationException;
 
 /**
  * API controller for the frontend ticketboard component.
@@ -43,6 +44,9 @@ class TicketboardApiController extends Controller
         'addComment',
         'uploadAttachment',
         'projects',
+        'searchTickets',
+        'addLink',
+        'removeLink',
     ];
 
     /**
@@ -56,6 +60,9 @@ class TicketboardApiController extends Controller
         'add-comment' => 'addComment',
         'upload-attachment' => 'uploadAttachment',
         'projects' => 'projects',
+        'search-tickets' => 'searchTickets',
+        'add-link' => 'addLink',
+        'remove-link' => 'removeLink',
     ];
 
     /**
@@ -67,7 +74,7 @@ class TicketboardApiController extends Controller
     {
         parent::init();
 
-        if (!Security::getCurrentUser()) {
+        if (!TicketAccessPolicy::hasTicketPermission()) {
             $response = HTTPResponse::create();
             $response->setStatusCode(403);
             $response->addHeader('Content-Type', 'application/json; charset=utf-8');
@@ -87,7 +94,7 @@ class TicketboardApiController extends Controller
     {
         $result = [];
 
-        foreach (Project::get()->sort('"Name" ASC') as $project) {
+        foreach (TicketAccessPolicy::accessibleProjects()->sort('"Name" ASC') as $project) {
             /** @var Project $project */
             $result[] = [
                 'id' => $project->ID,
@@ -111,6 +118,10 @@ class TicketboardApiController extends Controller
 
         if ($projectId <= 0) {
             return $this->jsonResponse(['success' => false, 'message' => 'A project must be selected.']);
+        }
+
+        if (!TicketAccessPolicy::canAccessProject($projectId)) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Project not found.'], 403);
         }
 
         $statuses = [
@@ -155,14 +166,14 @@ class TicketboardApiController extends Controller
             return $this->jsonResponse(['success' => false, 'message' => 'Invalid status.']);
         }
 
-        $ticket = Ticket::get()->byID($ticketId);
+        $ticket = TicketAccessPolicy::accessibleTickets()->byID($ticketId);
 
         if (!$ticket) {
-            return $this->jsonResponse(['success' => false, 'message' => 'Ticket not found.']);
+            return $this->jsonResponse(['success' => false, 'message' => 'Ticket not found.'], 403);
         }
 
         if (!$ticket->canEdit()) {
-            return $this->jsonResponse(['success' => false, 'message' => 'No permission.']);
+            return $this->jsonResponse(['success' => false, 'message' => 'No permission.'], 403);
         }
 
         $ticket->Status = $newStatus;
@@ -185,14 +196,14 @@ class TicketboardApiController extends Controller
             return $this->jsonResponse(['success' => false, 'message' => 'Missing ticket ID.']);
         }
 
-        $ticket = Ticket::get()->byID($ticketId);
+        $ticket = TicketAccessPolicy::accessibleTickets()->byID($ticketId);
 
         if (!$ticket) {
-            return $this->jsonResponse(['success' => false, 'message' => 'Ticket not found.']);
+            return $this->jsonResponse(['success' => false, 'message' => 'Ticket not found.'], 403);
         }
 
         if (!$ticket->canEdit()) {
-            return $this->jsonResponse(['success' => false, 'message' => 'No permission.']);
+            return $this->jsonResponse(['success' => false, 'message' => 'No permission.'], 403);
         }
 
         $priorities = [];
@@ -206,6 +217,11 @@ class TicketboardApiController extends Controller
         }
 
         $assignees = $this->buildAssigneeOptions($ticket);
+
+        $linkTypes = [];
+        foreach (TicketLinkType::options() as $value => $label) {
+            $linkTypes[] = ['value' => $value, 'label' => $label];
+        }
 
         return $this->jsonResponse([
             'success' => true,
@@ -221,6 +237,7 @@ class TicketboardApiController extends Controller
             'priorities' => $priorities,
             'types' => $types,
             'assignees' => $assignees,
+            'linkTypes' => $linkTypes,
             'comments' => $this->buildCommentTree($ticket),
             'links' => $this->buildLinks($ticket),
             'attachments' => $this->buildAttachments($ticket),
@@ -242,14 +259,14 @@ class TicketboardApiController extends Controller
             return $this->jsonResponse(['success' => false, 'message' => 'Missing ticket ID.']);
         }
 
-        $ticket = Ticket::get()->byID($ticketId);
+        $ticket = TicketAccessPolicy::accessibleTickets()->byID($ticketId);
 
         if (!$ticket) {
-            return $this->jsonResponse(['success' => false, 'message' => 'Ticket not found.']);
+            return $this->jsonResponse(['success' => false, 'message' => 'Ticket not found.'], 403);
         }
 
         if (!$ticket->canEdit()) {
-            return $this->jsonResponse(['success' => false, 'message' => 'No permission.']);
+            return $this->jsonResponse(['success' => false, 'message' => 'No permission.'], 403);
         }
 
         $summary = (string) ($request->postVar('Summary') ?? '');
@@ -284,7 +301,11 @@ class TicketboardApiController extends Controller
             $ticket->TicketType = $ticketType;
         }
 
-        $ticket->write();
+        try {
+            $ticket->write();
+        } catch (ValidationException $exception) {
+            return $this->jsonResponse(['success' => false, 'message' => $exception->getMessage()], 422);
+        }
 
         return $this->jsonResponse(['success' => true]);
     }
@@ -305,14 +326,14 @@ class TicketboardApiController extends Controller
             return $this->jsonResponse(['success' => false, 'message' => 'Missing parameters.']);
         }
 
-        $ticket = Ticket::get()->byID($ticketId);
+        $ticket = TicketAccessPolicy::accessibleTickets()->byID($ticketId);
 
         if (!$ticket) {
-            return $this->jsonResponse(['success' => false, 'message' => 'Ticket not found.']);
+            return $this->jsonResponse(['success' => false, 'message' => 'Ticket not found.'], 403);
         }
 
         if (!$ticket->canEdit()) {
-            return $this->jsonResponse(['success' => false, 'message' => 'No permission.']);
+            return $this->jsonResponse(['success' => false, 'message' => 'No permission.'], 403);
         }
 
         $comment = TicketComment::create();
@@ -345,14 +366,14 @@ class TicketboardApiController extends Controller
             return $this->jsonResponse(['success' => false, 'message' => 'Missing ticket ID.']);
         }
 
-        $ticket = Ticket::get()->byID($ticketId);
+        $ticket = TicketAccessPolicy::accessibleTickets()->byID($ticketId);
 
         if (!$ticket) {
-            return $this->jsonResponse(['success' => false, 'message' => 'Ticket not found.']);
+            return $this->jsonResponse(['success' => false, 'message' => 'Ticket not found.'], 403);
         }
 
         if (!$ticket->canEdit()) {
-            return $this->jsonResponse(['success' => false, 'message' => 'No permission.']);
+            return $this->jsonResponse(['success' => false, 'message' => 'No permission.'], 403);
         }
 
         $files = $request->postVar('Files');
@@ -383,6 +404,7 @@ class TicketboardApiController extends Controller
 
             if ($file->isInDB()) {
                 $ticket->Attachments()->add($file);
+                (new TicketAttachmentProtectionService())->protect($file);
             }
         }
 
@@ -424,7 +446,7 @@ class TicketboardApiController extends Controller
     {
         $replies = [];
 
-        foreach ($comment->Replies()->sort('"Created" ASC') as $reply) {
+        foreach ($comment->Replies()->filter('TicketID', $comment->TicketID)->sort('"Created" ASC') as $reply) {
             $replies[] = $this->serializeComment($reply);
         }
 
@@ -450,6 +472,10 @@ class TicketboardApiController extends Controller
         foreach ($ticket->Links() as $link) {
             /** @var TicketLink $link */
             $target = $link->TargetTicket();
+            if (!TicketAccessPolicy::canAccessTicket($target)) {
+                continue;
+            }
+
             $result[] = [
                 'id' => $link->ID,
                 'linkType' => TicketLinkType::label($link->LinkType),
@@ -561,7 +587,9 @@ class TicketboardApiController extends Controller
             $filter['ProjectID'] = $projectId;
         }
 
-        $tickets = Ticket::get()->filter($filter)->sort('"Priority" DESC, "Created" DESC');
+        $tickets = TicketAccessPolicy::accessibleTickets()
+            ->filter($filter)
+            ->sort('"Priority" DESC, "Created" DESC');
         $result = [];
 
         foreach ($tickets as $ticket) {
@@ -582,14 +610,158 @@ class TicketboardApiController extends Controller
     }
 
     /**
+     * Searches tickets by TicketNumber or Summary for the ticket link autocomplete.
+     * Only returns tickets the current user is allowed to view.
+     *
+     * @param HTTPRequest $request
+     * @return HTTPResponse
+     */
+    public function searchTickets(HTTPRequest $request): HTTPResponse
+    {
+        $query = trim((string) ($request->getVar('q') ?? ''));
+        $excludeId = (int) ($request->getVar('excludeId') ?? 0);
+
+        if (mb_strlen($query) < 2) {
+            return $this->jsonResponse(['success' => true, 'results' => []]);
+        }
+
+        $tickets = TicketAccessPolicy::accessibleTickets()
+            ->filter('ArchivedAt', null)
+            ->filterAny([
+                'TicketNumber:PartialMatch' => $query,
+                'Summary:PartialMatch' => $query,
+            ])
+            ->sort('"Created" DESC')
+            ->limit(50);
+
+        $excludeIds = [$excludeId];
+        if ($excludeId > 0) {
+            $source = TicketAccessPolicy::accessibleTickets()->byID($excludeId);
+            if ($source) {
+                foreach ($source->Links() as $link) {
+                    /** @var TicketLink $link */
+                    $excludeIds[] = (int) $link->TargetTicketID;
+                }
+            }
+        }
+
+        $results = [];
+        foreach ($tickets as $ticket) {
+            /** @var Ticket $ticket */
+            if (in_array((int) $ticket->ID, $excludeIds, true)) {
+                continue;
+            }
+            $results[] = [
+                'id' => (int) $ticket->ID,
+                'ticketNumber' => $ticket->TicketNumber,
+                'summary' => $ticket->Summary,
+            ];
+            if (count($results) >= 10) {
+                break;
+            }
+        }
+
+        return $this->jsonResponse(['success' => true, 'results' => $results]);
+    }
+
+    /**
+     * Creates a link between the current ticket and a target ticket.
+     *
+     * @param HTTPRequest $request
+     * @return HTTPResponse
+     */
+    public function addLink(HTTPRequest $request): HTTPResponse
+    {
+        $ticketId = (int) ($request->postVar('TicketID') ?? 0);
+        $targetId = (int) ($request->postVar('TargetTicketID') ?? 0);
+        $linkType = (string) ($request->postVar('LinkType') ?? TicketLinkType::RELATES_TO);
+
+        if (!$ticketId || !$targetId || $ticketId === $targetId) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Invalid parameters.']);
+        }
+
+        if (!array_key_exists($linkType, TicketLinkType::options())) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Invalid link type.']);
+        }
+
+        $ticket = TicketAccessPolicy::accessibleTickets()->byID($ticketId);
+        $target = TicketAccessPolicy::accessibleTickets()->byID($targetId);
+
+        if (!$ticket || !$target) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Ticket not found.'], 403);
+        }
+
+        if (!$ticket->canEdit() || !TicketAccessPolicy::canAccessTicket($target)) {
+            return $this->jsonResponse(['success' => false, 'message' => 'No permission.'], 403);
+        }
+
+        $existing = TicketLink::get()->filter([
+            'SourceTicketID' => $ticketId,
+            'TargetTicketID' => $targetId,
+        ])->first();
+
+        if (!$existing) {
+            $link = TicketLink::create();
+            $link->SourceTicketID = $ticketId;
+            $link->TargetTicketID = $targetId;
+            $link->LinkType = $linkType;
+            $link->write();
+        }
+
+        return $this->jsonResponse([
+            'success' => true,
+            'links' => $this->buildLinks($ticket),
+        ]);
+    }
+
+    /**
+     * Removes a link from the current ticket.
+     *
+     * @param HTTPRequest $request
+     * @return HTTPResponse
+     */
+    public function removeLink(HTTPRequest $request): HTTPResponse
+    {
+        $ticketId = (int) ($request->postVar('TicketID') ?? 0);
+        $linkId = (int) ($request->postVar('LinkID') ?? 0);
+
+        if (!$ticketId || !$linkId) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Missing parameters.']);
+        }
+
+        $ticket = TicketAccessPolicy::accessibleTickets()->byID($ticketId);
+        $link = TicketLink::get()->byID($linkId);
+
+        if (!$ticket || !$link) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Not found.'], 403);
+        }
+
+        if ((int) $link->SourceTicketID !== $ticketId) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Link does not belong to ticket.'], 403);
+        }
+
+        if (!$ticket->canEdit() || !$link->canDelete()) {
+            return $this->jsonResponse(['success' => false, 'message' => 'No permission.'], 403);
+        }
+
+        $link->delete();
+
+        return $this->jsonResponse([
+            'success' => true,
+            'links' => $this->buildLinks($ticket),
+        ]);
+    }
+
+    /**
      * Returns a JSON HTTP response.
      *
      * @param array<string, mixed> $data
      * @return HTTPResponse
      */
-    private function jsonResponse(array $data): HTTPResponse
+    private function jsonResponse(array $data, int $statusCode = 200): HTTPResponse
     {
         $response = HTTPResponse::create();
+        $response->setStatusCode($statusCode);
         $response->addHeader('Content-Type', 'application/json; charset=utf-8');
         $response->setBody(json_encode($data));
 

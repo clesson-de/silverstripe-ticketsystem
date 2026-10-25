@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Clesson\TicketSystem\Form\GridField;
 
 use Clesson\TicketSystem\Model\Project;
+use Clesson\TicketSystem\Service\TicketAccessPolicy;
 use SilverStripe\Core\Injector\Injectable;
 use SilverStripe\Forms\DropdownField;
 use SilverStripe\Forms\GridField\GridField;
@@ -153,7 +154,7 @@ class GridFieldFilter_Project implements GridField_HTMLProvider, GridField_DataM
      */
     private function buildAvailableProjects(): array
     {
-        $projects = Project::get()->sort('Name', 'ASC');
+        $projects = TicketAccessPolicy::accessibleProjects()->sort('Name', 'ASC');
         $result = [];
 
         foreach ($projects as $project) {
@@ -163,4 +164,3 @@ class GridFieldFilter_Project implements GridField_HTMLProvider, GridField_DataM
         return $result;
     }
 }
-

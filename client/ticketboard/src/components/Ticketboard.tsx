@@ -106,7 +106,6 @@ export const Ticketboard: React.FC<TicketboardProps> = ({ apiUrl, projectId: ini
     }, []);
 
     const handleModalSaved = useCallback(() => {
-        setEditingTicketId(null);
         loadData();
     }, [loadData]);
 

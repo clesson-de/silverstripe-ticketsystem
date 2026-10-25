@@ -5,13 +5,12 @@ declare(strict_types=1);
 namespace Clesson\TicketSystem\Model;
 
 use Clesson\TicketSystem\Constant\ProjectRole;
-use Clesson\TicketSystem\Constant\TicketPermission;
+use Clesson\TicketSystem\Service\TicketAccessPolicy;
 use SilverStripe\Core\Validation\ValidationResult;
 use SilverStripe\Forms\CheckboxField;
 use SilverStripe\Forms\FieldList;
 use SilverStripe\ORM\DataObject;
 use SilverStripe\Security\Member;
-use SilverStripe\Security\Permission;
 
 /**
  * Join model linking a Member to a Project with a specific role.
@@ -181,6 +180,21 @@ class ProjectMember extends DataObject
             ));
         }
 
+        if (
+            $this->isInDB()
+            && !TicketAccessPolicy::isAdministrator()
+            && (
+                $this->isChanged('Role')
+                || $this->isChanged('ProjectID')
+                || $this->isChanged('MemberID')
+            )
+        ) {
+            $result->addError(_t(
+                __CLASS__ . '.MEMBERSHIP_ADMIN_ONLY',
+                'Only ticket administrators may change project membership or role.'
+            ));
+        }
+
         return $result;
     }
 
@@ -276,7 +290,7 @@ class ProjectMember extends DataObject
      */
     public function canCreate($member = null, $context = []): bool
     {
-        return Permission::check(TicketPermission::ADMIN, 'any', $member);
+        return TicketAccessPolicy::isAdministrator($member);
     }
 
     /**
@@ -287,7 +301,15 @@ class ProjectMember extends DataObject
      */
     public function canEdit($member = null): bool
     {
-        return Permission::check(TicketPermission::ADMIN, 'any', $member);
+        if (TicketAccessPolicy::isAdministrator($member)) {
+            return true;
+        }
+
+        $currentMember = $member ?: Security::getCurrentUser();
+
+        return $currentMember instanceof Member
+            && (int) $currentMember->ID === (int) $this->MemberID
+            && TicketAccessPolicy::canAccessProject((int) $this->ProjectID, $currentMember);
     }
 
     /**
@@ -305,7 +327,8 @@ class ProjectMember extends DataObject
             return false;
         }
 
-        return Permission::check(TicketPermission::ADMIN, 'any', $member);
+        return TicketAccessPolicy::isAdministrator($member)
+            && TicketAccessPolicy::canAccessProject((int) $this->ProjectID, $member);
     }
 
     /**
@@ -316,7 +339,6 @@ class ProjectMember extends DataObject
      */
     public function canView($member = null): bool
     {
-        return Permission::check([TicketPermission::ADMIN, TicketPermission::USER], 'any', $member);
+        return TicketAccessPolicy::canAccessProject((int) $this->ProjectID, $member);
     }
 }
-

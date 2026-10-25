@@ -12,6 +12,7 @@ if (!class_exists(BaseElement::class)) {
 }
 
 use Clesson\TicketSystem\Model\Project;
+use Clesson\TicketSystem\Service\TicketAccessPolicy;
 use SilverStripe\Control\Director;
 use SilverStripe\Forms\DropdownField;
 use SilverStripe\Forms\FieldList;
@@ -100,7 +101,7 @@ class ElementTicketboard extends BaseElement
         $projectField = DropdownField::create(
             'ProjectID',
             $this->fieldLabel('Project'),
-            Project::get()->map('ID', 'Name')->toArray()
+            TicketAccessPolicy::accessibleProjects()->map('ID', 'Name')->toArray()
         );
         $projectField->setEmptyString(_t(__CLASS__ . '.SELECT_PROJECT', '-- All projects --'));
 
@@ -211,10 +212,9 @@ class ElementTicketboard extends BaseElement
      */
     public function canView($member = null): bool
     {
-        return true;
+        return TicketAccessPolicy::hasTicketPermission($member);
     }
 }
-
 
 
 

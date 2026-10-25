@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
     ActivityLogEntry,
     Attachment,
@@ -23,8 +23,17 @@ interface TicketModalProps {
     onSaved: () => void;
 }
 
+interface DraftFields {
+    summary?: string;
+    description?: string;
+    priority?: string;
+    ticketType?: string;
+    assigneeId?: string;
+}
+
 /**
  * Modal for editing a ticket's fields, viewing comments, links, and attachments.
+ * Fields render as plain text and become editable on click. Autosaves on blur.
  */
 export const TicketModal: React.FC<TicketModalProps> = ({ ticketId, apiUrl, onClose, onSaved }) => {
     const [ticket, setTicket] = useState<TicketDetail | null>(null);
@@ -33,6 +42,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({ ticketId, apiUrl, onCl
     const [assignees, setAssignees] = useState<SelectOption[]>([]);
     const [comments, setComments] = useState<Comment[]>([]);
     const [links, setLinks] = useState<TicketLink[]>([]);
+    const [linkTypes, setLinkTypes] = useState<SelectOption[]>([]);
     const [attachments, setAttachments] = useState<Attachment[]>([]);
     const [activityLog, setActivityLog] = useState<ActivityLogEntry[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
@@ -45,6 +55,15 @@ export const TicketModal: React.FC<TicketModalProps> = ({ ticketId, apiUrl, onCl
     const [priority, setPriority] = useState('');
     const [ticketType, setTicketType] = useState('');
     const [assigneeId, setAssigneeId] = useState('');
+
+    // Edit-in-place state
+    const [editingSummary, setEditingSummary] = useState(false);
+    const [editingDescription, setEditingDescription] = useState(false);
+    const [activeTab, setActiveTab] = useState<'comments' | 'activity'>('comments');
+
+    const summaryInputRef = useRef<HTMLInputElement>(null);
+    const descriptionWrapperRef = useRef<HTMLDivElement>(null);
+    const modalRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
         const loadDetail = async () => {
@@ -66,6 +85,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({ ticketId, apiUrl, onCl
                     setAssignees(data.assignees || []);
                     setComments(data.comments || []);
                     setLinks(data.links || []);
+                    setLinkTypes(data.linkTypes || []);
                     setAttachments(data.attachments || []);
                     setActivityLog(data.activityLog || []);
                 } else {
@@ -81,38 +101,48 @@ export const TicketModal: React.FC<TicketModalProps> = ({ ticketId, apiUrl, onCl
         loadDetail();
     }, [apiUrl, ticketId]);
 
-    const handleSave = useCallback(async () => {
-        setSaving(true);
-        setError(null);
-
-        try {
-            const formData = new FormData();
-            formData.append('TicketID', String(ticketId));
-            formData.append('Summary', summary);
-            formData.append('Description', description);
-            formData.append('Priority', priority);
-            formData.append('TicketType', ticketType);
-            formData.append('AssigneeID', assigneeId);
-
-            const response = await fetch(`${apiUrl}/update`, {
-                method: 'POST',
-                credentials: 'same-origin',
-                body: formData,
-                headers: { 'X-Requested-With': 'XMLHttpRequest' },
-            });
-            const data: UpdateTicketResponse = await response.json();
-
-            if (data.success) {
-                onSaved();
-            } else {
-                setError(data.message || 'Failed to save.');
-            }
-        } catch {
-            setError('Failed to save.');
-        } finally {
-            setSaving(false);
+    useEffect(() => {
+        if (editingSummary && summaryInputRef.current) {
+            summaryInputRef.current.focus();
+            summaryInputRef.current.select();
         }
-    }, [apiUrl, ticketId, summary, description, priority, ticketType, assigneeId, onSaved]);
+    }, [editingSummary]);
+
+    const persist = useCallback(
+        async (overrides: DraftFields = {}) => {
+            setSaving(true);
+            setError(null);
+
+            try {
+                const formData = new FormData();
+                formData.append('TicketID', String(ticketId));
+                formData.append('Summary', overrides.summary ?? summary);
+                formData.append('Description', overrides.description ?? description);
+                formData.append('Priority', overrides.priority ?? priority);
+                formData.append('TicketType', overrides.ticketType ?? ticketType);
+                formData.append('AssigneeID', overrides.assigneeId ?? assigneeId);
+
+                const response = await fetch(`${apiUrl}/update`, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    body: formData,
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                });
+                const data: UpdateTicketResponse = await response.json();
+
+                if (data.success) {
+                    onSaved();
+                } else {
+                    setError(data.message || 'Failed to save.');
+                }
+            } catch {
+                setError('Failed to save.');
+            } finally {
+                setSaving(false);
+            }
+        },
+        [apiUrl, ticketId, summary, description, priority, ticketType, assigneeId, onSaved]
+    );
 
     const handleBackdropClick = useCallback(
         (e: React.MouseEvent<HTMLDivElement>) => {
@@ -137,13 +167,34 @@ export const TicketModal: React.FC<TicketModalProps> = ({ ticketId, apiUrl, onCl
         return () => document.removeEventListener('keydown', handleKeyDown);
     }, [handleKeyDown]);
 
+    // Close description editor on outside click
+    useEffect(() => {
+        if (!editingDescription) {
+            return;
+        }
+
+        const handler = (e: MouseEvent) => {
+            if (
+                descriptionWrapperRef.current &&
+                !descriptionWrapperRef.current.contains(e.target as Node)
+            ) {
+                setEditingDescription(false);
+                void persist();
+            }
+        };
+
+        document.addEventListener('mousedown', handler);
+        return () => document.removeEventListener('mousedown', handler);
+    }, [editingDescription, persist]);
+
     return (
         <div className="ticketboard-modal__backdrop" onClick={handleBackdropClick}>
-            <div className="ticketboard-modal">
+            <div ref={modalRef} className="ticketboard-modal ticketboard-modal--inline">
                 <div className="ticketboard-modal__header">
                     <h3 className="ticketboard-modal__title">
                         {ticket ? ticket.ticketNumber : 'Loading…'}
                     </h3>
+                    {saving && <span className="ticketboard-modal__saving">Speichere…</span>}
                     <button
                         className="ticketboard-modal__close"
                         onClick={onClose}
@@ -161,116 +212,176 @@ export const TicketModal: React.FC<TicketModalProps> = ({ ticketId, apiUrl, onCl
 
                     {!loading && ticket && (
                         <>
-                            <form
-                                className="ticketboard-modal__form"
-                                onSubmit={(e) => {
-                                    e.preventDefault();
-                                    handleSave();
-                                }}
-                            >
-                                <div className="ticketboard-modal__field">
-                                    <input
-                                        id="tb-summary"
-                                        className="ticketboard-modal__summary-input"
-                                        type="text"
-                                        value={summary}
-                                        onChange={(e) => setSummary(e.target.value)}
-                                        placeholder="Summary"
-                                        required
-                                    />
+                            <div className="ticketboard-modal__inline-form">
+                                {/* Summary — single click to edit */}
+                                <div className="ticketboard-modal__inline-field ticketboard-modal__inline-field--summary">
+                                    {editingSummary ? (
+                                        <input
+                                            ref={summaryInputRef}
+                                            className="ticketboard-modal__inline-input ticketboard-modal__inline-input--summary"
+                                            type="text"
+                                            value={summary}
+                                            onChange={(e) => setSummary(e.target.value)}
+                                            onBlur={() => {
+                                                setEditingSummary(false);
+                                                void persist();
+                                            }}
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter') {
+                                                    e.currentTarget.blur();
+                                                } else if (e.key === 'Escape') {
+                                                    setSummary(ticket.summary);
+                                                    setEditingSummary(false);
+                                                }
+                                            }}
+                                        />
+                                    ) : (
+                                        <h2
+                                            className="ticketboard-modal__inline-value ticketboard-modal__inline-value--summary"
+                                            onClick={() => setEditingSummary(true)}
+                                            title="Klick zum Bearbeiten"
+                                        >
+                                            {summary || (
+                                                <span className="ticketboard-modal__inline-placeholder">
+                                                    Kein Titel
+                                                </span>
+                                            )}
+                                        </h2>
+                                    )}
                                 </div>
 
-                                <div className="ticketboard-modal__field-row">
-                                    <div className="ticketboard-modal__field">
-                                        <label htmlFor="tb-type">Type</label>
+                                {/* Meta row — Type / Priority / Assignee */}
+                                <div className="ticketboard-modal__inline-meta">
+                                    <div className="ticketboard-modal__inline-field">
+                                        <span className="ticketboard-modal__inline-label">Type</span>
                                         <CustomSelect
-                                            id="tb-type"
+                                            className="ticketboard-modal__inline-select"
                                             options={types.map((o) => ({ value: o.value, label: o.label }))}
                                             value={ticketType}
-                                            onChange={(v) => setTicketType(String(v))}
+                                            onChange={(v) => {
+                                                const next = String(v);
+                                                setTicketType(next);
+                                                void persist({ ticketType: next });
+                                            }}
                                         />
                                     </div>
 
-                                    <div className="ticketboard-modal__field">
-                                        <label htmlFor="tb-priority">Priority</label>
+                                    <div className="ticketboard-modal__inline-field">
+                                        <span className="ticketboard-modal__inline-label">Priority</span>
                                         <CustomSelect
-                                            id="tb-priority"
+                                            className="ticketboard-modal__inline-select"
                                             options={priorities.map((o) => ({ value: o.value, label: o.label }))}
                                             value={priority}
-                                            onChange={(v) => setPriority(String(v))}
+                                            onChange={(v) => {
+                                                const next = String(v);
+                                                setPriority(next);
+                                                void persist({ priority: next });
+                                            }}
                                         />
                                     </div>
 
-                                    <div className="ticketboard-modal__field">
-                                        <label htmlFor="tb-assignee">Assignee</label>
+                                    <div className="ticketboard-modal__inline-field">
+                                        <span className="ticketboard-modal__inline-label">Assignee</span>
                                         <CustomSelect
-                                            id="tb-assignee"
+                                            className="ticketboard-modal__inline-select"
                                             options={[
                                                 { value: '', label: '— Unassigned —' },
                                                 ...assignees.map((o) => ({ value: o.value, label: o.label })),
                                             ]}
                                             value={assigneeId}
-                                            onChange={(v) => setAssigneeId(String(v))}
+                                            onChange={(v) => {
+                                                const next = String(v);
+                                                setAssigneeId(next);
+                                                void persist({ assigneeId: next });
+                                            }}
                                         />
                                     </div>
                                 </div>
 
-                                <div className="ticketboard-modal__field">
-                                    <label htmlFor="tb-description">Description</label>
-                                    <RichTextEditor
-                                        id="tb-description"
-                                        value={description}
-                                        onChange={setDescription}
-                                    />
+                                {/* Description — double click to edit */}
+                                <div
+                                    ref={descriptionWrapperRef}
+                                    className="ticketboard-modal__inline-field ticketboard-modal__inline-field--description"
+                                >
+                                    <span className="ticketboard-modal__inline-label">Description</span>
+                                    {editingDescription ? (
+                                        <RichTextEditor
+                                            value={description}
+                                            onChange={setDescription}
+                                        />
+                                    ) : (
+                                        <div
+                                            className="ticketboard-modal__inline-value ticketboard-modal__inline-value--description"
+                                            onDoubleClick={() => setEditingDescription(true)}
+                                            title="Doppelklick zum Bearbeiten"
+                                            dangerouslySetInnerHTML={{
+                                                __html:
+                                                    description ||
+                                                    '<span class="ticketboard-modal__inline-placeholder">Keine Beschreibung — Doppelklick zum Hinzufügen</span>',
+                                            }}
+                                        />
+                                    )}
                                 </div>
-                            </form>
+                            </div>
 
                             <hr className="ticketboard-modal__divider" />
 
-                            <LinkSection links={links} />
+                            <LinkSection
+                                links={links}
+                                linkTypes={linkTypes}
+                                ticketId={ticketId}
+                                apiUrl={apiUrl}
+                                onUpdated={setLinks}
+                            />
 
                             <AttachmentSection
                                 attachments={attachments}
                                 ticketId={ticketId}
                                 apiUrl={apiUrl}
                                 onUpdated={setAttachments}
+                                dropTargetRef={modalRef}
                             />
 
-                            <CommentSection
-                                comments={comments}
-                                ticketId={ticketId}
-                                apiUrl={apiUrl}
-                                onUpdated={setComments}
-                            />
+                            <div className="tb-tabs">
+                                <div className="tb-tabs__nav" role="tablist">
+                                    <button
+                                        type="button"
+                                        role="tab"
+                                        className={`tb-tabs__tab${activeTab === 'comments' ? ' tb-tabs__tab--active' : ''}`}
+                                        aria-selected={activeTab === 'comments'}
+                                        onClick={() => setActiveTab('comments')}
+                                    >
+                                        Kommentare ({comments.length})
+                                    </button>
+                                    <button
+                                        type="button"
+                                        role="tab"
+                                        className={`tb-tabs__tab${activeTab === 'activity' ? ' tb-tabs__tab--active' : ''}`}
+                                        aria-selected={activeTab === 'activity'}
+                                        onClick={() => setActiveTab('activity')}
+                                    >
+                                        Verlauf ({activityLog.length})
+                                    </button>
+                                </div>
 
-                            <ActivityLogSection entries={activityLog} />
+                                <div className="tb-tabs__panel" role="tabpanel">
+                                    {activeTab === 'comments' && (
+                                        <CommentSection
+                                            comments={comments}
+                                            ticketId={ticketId}
+                                            apiUrl={apiUrl}
+                                            onUpdated={setComments}
+                                        />
+                                    )}
+                                    {activeTab === 'activity' && (
+                                        <ActivityLogSection entries={activityLog} />
+                                    )}
+                                </div>
+                            </div>
                         </>
                     )}
                 </div>
-
-                {!loading && ticket && (
-                    <div className="ticketboard-modal__footer">
-                        <button
-                            className="ticketboard-modal__btn ticketboard-modal__btn--cancel"
-                            onClick={onClose}
-                            type="button"
-                        >
-                            Cancel
-                        </button>
-                        <button
-                            className="ticketboard-modal__btn ticketboard-modal__btn--save"
-                            onClick={handleSave}
-                            type="button"
-                            disabled={saving}
-                        >
-                            {saving ? 'Saving…' : 'Save'}
-                        </button>
-                    </div>
-                )}
             </div>
         </div>
     );
 };
-
-
-

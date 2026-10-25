@@ -6,25 +6,24 @@ namespace Clesson\TicketSystem\Service;
 
 use Clesson\TicketSystem\Constant\ProjectRole;
 use Clesson\TicketSystem\Constant\TicketPriority;
+use Clesson\TicketSystem\Constant\TicketReminderOutcome;
+use Clesson\TicketSystem\Constant\TicketReminderReason;
 use Clesson\TicketSystem\Constant\TicketStatus;
 use Clesson\TicketSystem\Model\Project;
 use Clesson\TicketSystem\Model\ProjectMember;
 use Clesson\TicketSystem\Model\Ticket;
+use Clesson\TicketSystem\Model\TicketReminderDelivery;
 use Clesson\TicketSystem\Model\TicketLog;
 use Clesson\TicketSystem\Model\TicketSystemConfig;
+use DateTimeImmutable;
 use SilverStripe\Core\Injector\Injectable;
-use SilverStripe\ORM\FieldType\DBDatetime;
+use SilverStripe\ORM\DataList;
 use SilverStripe\Security\Member;
-use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
- * Service that checks tickets for overdue conditions and sends notifications.
- *
- * Performs two checks:
- * 1. Tickets (not CLOSED) whose DueDate has passed → notifies author + project leads.
- * 2. Tickets still OPEN whose StartDate has passed → notifies assignee + author.
+ * Evaluates all projects and dispatches reminders through atomic delivery claims.
  *
  * @package Clesson\TicketSystem
  * @subpackage Service
@@ -34,17 +33,19 @@ class TicketReminderService
     use Injectable;
 
     /**
-     * Returns the base ticket list excluding archived tickets.
+     * Per-tuple outcomes emitted during the current task run.
      *
-     * @return \SilverStripe\ORM\DataList
+     * @var array<string, int>
      */
-    private function activeTickets(): \SilverStripe\ORM\DataList
-    {
-        return Ticket::get()->filter('ArchivedAt', null);
-    }
+    private array $outcomes = [];
 
     /**
-     * Runs all reminder checks and returns success/failure.
+     * Current task output for operator-visible transport diagnostics.
+     */
+    private ?OutputInterface $output = null;
+
+    /**
+     * Reconciles reminder episodes, sends eligible notifications, and preserves task automations.
      *
      * @param InputInterface $input
      * @param OutputInterface $output
@@ -52,297 +53,631 @@ class TicketReminderService
      */
     public function run(InputInterface $input, OutputInterface $output): bool
     {
-        $overdue = $this->checkOverdueTickets($output);
-        $stale = $this->checkStaleOpenTickets($output);
-        $escalated = $this->checkSlaEscalation($output);
-        $autoClosed = $this->autoCloseTickets($output);
-        $worklogReminders = $this->checkWorklogReminders($output);
-        $priorityEscalated = $this->escalatePriorityByDeadline($output);
-        $inactive = $this->checkInactiveTickets($output);
-
-        $output->writeln(
-            '<info>Done. Overdue: ' . $overdue
-            . ', stale open: ' . $stale
-            . ', SLA escalated: ' . $escalated
-            . ', auto-closed: ' . $autoClosed
-            . ', worklog reminders: ' . $worklogReminders
-            . ', priority escalated: ' . $priorityEscalated
-            . ', inactive reminders: ' . $inactive
-            . '</info>'
-        );
-
-        return true;
+        $this->output = $output;
+        $this->resetOutcomes();
+        $invalidTickets = $this->syncReminderEpisodes();
+        $this->checkReminders();
+        $closed = $this->autoCloseTickets();
+        $escalated = $this->escalatePriorityByDeadline();
+        $this->writeSummary($output, $invalidTickets, $closed, $escalated);
+        return $this->outcomes['failed'] === 0
+            && $this->outcomes['uncertain'] === 0
+            && $invalidTickets === 0;
     }
 
     /**
-     * Checks tickets whose DueDate has passed and status is not CLOSED.
-     *
-     * @param OutputInterface $output
-     * @return int Number of tickets found
+     * Initializes outcome counters.
      */
-    private function checkOverdueTickets(OutputInterface $output): int
+    private function resetOutcomes(): void
     {
-        $today = DBDatetime::now()->Format('y-MM-dd');
+        $this->outcomes = [
+            'sent' => 0,
+            'suppressed' => 0,
+            'skipped' => 0,
+            'failed' => 0,
+            'uncertain' => 0,
+        ];
+    }
 
-        $tickets = $this->activeTickets()->filter([
-            'DueDate:LessThan' => $today,
-            'Status:not'       => TicketStatus::CLOSED,
-        ])->exclude('DueDate', null);
-
-        $count = 0;
-
-        foreach ($tickets as $ticket) {
-            $recipients = $this->collectOverdueRecipients($ticket);
-
-            if (empty($recipients)) {
+    /**
+     * Reconciles every valid ticket and reports legacy tickets without projects.
+     */
+    private function syncReminderEpisodes(): int
+    {
+        $stateService = new TicketReminderStateService();
+        $invalid = 0;
+        foreach (Ticket::get()->filter('ArchivedAt', null) as $ticket) {
+            if (!$ticket->ProjectID || !Project::get()->byID((int) $ticket->ProjectID)) {
+                $invalid++;
                 continue;
             }
-
-            $this->sendOverdueNotification($ticket, $recipients);
-            $count++;
+            $stateService->syncTicket($ticket);
         }
-
-        $output->writeln('<comment>Overdue tickets notified: ' . $count . '</comment>');
-
-        return $count;
+        return $invalid;
     }
 
     /**
-     * Checks tickets that are still OPEN but whose StartDate has passed.
-     *
-     * @param OutputInterface $output
-     * @return int Number of tickets found
+     * Runs every independent reminder reason using its shared active episode.
      */
-    private function checkStaleOpenTickets(OutputInterface $output): int
+    private function checkReminders(): void
     {
-        $today = DBDatetime::now()->Format('y-MM-dd');
-
-        $tickets = $this->activeTickets()->filter([
-            'StartDate:LessThan' => $today,
-            'Status'             => TicketStatus::OPEN,
-        ])->exclude('StartDate', null);
-
-        $count = 0;
-
-        foreach ($tickets as $ticket) {
-            $recipients = $this->collectStaleRecipients($ticket);
-
-            if (empty($recipients)) {
+        foreach (TicketReminderReason::all() as $reason) {
+            if ($reason === TicketReminderReason::WORKLOG) {
+                $this->checkWorklogDigests();
                 continue;
             }
-
-            $this->sendStaleNotification($ticket, $recipients);
-            $count++;
+            $this->sendReason($reason);
         }
-
-        $output->writeln('<comment>Stale open tickets notified: ' . $count . '</comment>');
-
-        return $count;
     }
 
     /**
-     * Collects author and project leads for overdue notification.
-     *
-     * @param Ticket $ticket
-     * @return array<Member>
+     * Sends each active non-worklog reason to its explicit eligible recipients.
      */
-    private function collectOverdueRecipients(Ticket $ticket): array
+    private function sendReason(string $reason): void
     {
-        $recipients = [];
-        $seen = [];
-
-        $author = $ticket->Author();
-        if ($author && $author->exists()) {
-            if ($this->isMemberNotifiable((int) $author->ID, (int) $ticket->ProjectID, 'NotifyOnOverdue')) {
-                $recipients[] = $author;
+        $stateService = new TicketReminderStateService();
+        foreach ($this->activeTickets() as $ticket) {
+            if ($stateService->activeEpisode($ticket, $reason) === null) {
+                continue;
             }
-            $seen[$author->ID] = true;
+            $recipients = $this->collectRecipients($ticket, $reason);
+            $this->sendForTicket($ticket, $recipients, $reason);
         }
+    }
 
-        if (!$ticket->ProjectID) {
-            return $recipients;
+    /**
+     * Returns ticket rows only for real projects, leaving global Ticket::get() unscoped.
+     *
+     * @return DataList<Ticket>
+     */
+    private function activeTickets(): DataList
+    {
+        $projectIDs = Project::get()->column('ID');
+        if (!$projectIDs) {
+            return Ticket::get()->filter('ID', 0);
         }
-
-        $leads = ProjectMember::get()->filter([
-            'ProjectID' => $ticket->ProjectID,
-            'Role'      => [ProjectRole::PROJECT_ADMIN, ProjectRole::PROJECT_LEAD],
+        return Ticket::get()->filter([
+            'ProjectID' => $projectIDs,
+            'ArchivedAt' => null,
         ]);
-
-        foreach ($leads as $pm) {
-            $member = $pm->Member();
-            if ($member && $member->exists() && !isset($seen[$member->ID])) {
-                if ($pm->NotifyOnOverdue) {
-                    $recipients[] = $member;
-                }
-                $seen[$member->ID] = true;
-            }
-        }
-
-        return $recipients;
     }
 
     /**
-     * Collects assignee and author for stale open ticket notification.
+     * Builds the reason-specific explicit recipient set.
+     *
+     * @param Ticket $ticket
+     * @param string $reason
+     * @return array<Member>
+     */
+    private function collectRecipients(Ticket $ticket, string $reason): array
+    {
+        $recipients = match ($reason) {
+            TicketReminderReason::OVERDUE => $this->authorAndLeads($ticket),
+            TicketReminderReason::STALE_OPEN => $this->assigneeAndAuthor($ticket),
+            TicketReminderReason::SLA_ESCALATION => $this->projectLeads($ticket),
+            TicketReminderReason::INACTIVE => $this->ticketAuthor($ticket),
+            default => [],
+        };
+        return $this->uniqueMembers($recipients);
+    }
+
+    /**
+     * Claims and dispatches one reminder tuple for each currently eligible recipient.
+     *
+     * @param Ticket $ticket
+     * @param array<Member> $recipients
+     * @param string $reason
+     * @return void
+     */
+    private function sendForTicket(Ticket $ticket, array $recipients, string $reason): void
+    {
+        $preference = $this->preferenceFor($reason);
+        $recipients = TicketNotificationPolicy::eligibleRecipients($ticket, $recipients, $preference);
+        if (!$recipients) {
+            $this->recordOutcome('skipped');
+            return;
+        }
+
+        $stateService = new TicketReminderStateService();
+        $episode = $stateService->activeEpisode($ticket, $reason);
+        if ($episode === null) {
+            $this->recordOutcome('skipped');
+            return;
+        }
+        foreach ($recipients as $recipient) {
+            $this->sendClaimedReminder($ticket, $recipient, $reason, $episode, $preference);
+        }
+    }
+
+    /**
+     * Claims and dispatches one recipient's reminder.
+     *
+     * @param Ticket $ticket
+     * @param Member $recipient
+     * @param string $reason
+     * @param string $episode
+     * @param string $preference
+     * @return void
+     */
+    private function sendClaimedReminder(
+        Ticket $ticket,
+        Member $recipient,
+        string $reason,
+        string $episode,
+        string $preference
+    ): void {
+        $now = new DateTimeImmutable();
+        $cooldown = $this->cooldownHours();
+        $claim = (new TicketReminderDeliveryRepository())->claim(
+            $ticket,
+            $recipient,
+            $reason,
+            $episode,
+            $now,
+            $cooldown,
+            15
+        );
+        if ($claim === null) {
+            $this->recordOutcome('suppressed');
+            return;
+        }
+
+        $result = NotificationFacade::create()->dispatchReminder(
+            $ticket,
+            $recipient,
+            $preference,
+            fn(Member $member): array => $this->buildMessage($ticket, $reason, $member),
+            $reason === TicketReminderReason::OVERDUE || $reason === TicketReminderReason::SLA_ESCALATION
+        );
+        $this->recordDispatch($claim, $result, new DateTimeImmutable(), $cooldown);
+    }
+
+    /**
+     * Records one dispatch result and its token-conditional persistence transition.
+     *
+     * @param array{id: int, token: string} $claim
+     * @param array{status: string, diagnostic: string} $result
+     * @param DateTimeImmutable $now
+     * @param int $cooldown
+     * @return void
+     */
+    private function recordDispatch(array $claim, array $result, DateTimeImmutable $now, int $cooldown): void
+    {
+        $status = $result['status'];
+        if ($status === TicketReminderOutcome::SUPPRESSED) {
+            $finished = (new TicketReminderDeliveryRepository())->finish(
+                $claim,
+                TicketReminderOutcome::FAILED,
+                $result['diagnostic'],
+                $now,
+                $cooldown
+            );
+            if (!$finished) {
+                $this->recordOutcome('failed');
+                $this->output?->writeln(
+                    '<error>Could not persist a suppressed reminder outcome for delivery #' . $claim['id'] . '.</error>'
+                );
+            }
+            $this->recordOutcome('suppressed');
+            return;
+        }
+        $finished = (new TicketReminderDeliveryRepository())->finish(
+            $claim,
+            $status,
+            $result['diagnostic'],
+            $now,
+            $cooldown
+        );
+        if (!$finished) {
+            $this->recordOutcome('failed');
+            $this->output?->writeln(
+                '<error>Could not persist the ' . $status . ' reminder outcome for delivery #' . $claim['id'] . '.</error>'
+            );
+            return;
+        }
+        $key = $status === TicketReminderOutcome::UNKNOWN ? 'uncertain' : $status;
+        $this->recordOutcome($key);
+        if (in_array($status, [TicketReminderOutcome::FAILED, TicketReminderOutcome::UNKNOWN], true)) {
+            $delivery = TicketReminderDelivery::get()->byID($claim['id']);
+            $this->output?->writeln(sprintf(
+                '<error>Reminder %s (delivery #%d, ticket #%d, recipient #%d): %s</error>',
+                $status,
+                $claim['id'],
+                $delivery?->TicketID ?? 0,
+                $delivery?->MemberID ?? 0,
+                $result['diagnostic'] ?: 'no diagnostic supplied'
+            ));
+        }
+    }
+
+    /**
+     * Sends one aggregated worklog email after reserving each ticket tuple.
+     */
+    private function checkWorklogDigests(): void
+    {
+        foreach ($this->groupWorklogTickets() as $group) {
+            $claimed = $this->reserveWorklogClaims($group['tickets'], $group['member']);
+            $this->dispatchWorklogDigest($claimed);
+        }
+    }
+
+    /**
+     * Groups candidates without starting leases for later recipients.
+     *
+     * @return array<int, array{member: Member, tickets: array<Ticket>}>
+     */
+    private function groupWorklogTickets(): array
+    {
+        $groups = [];
+        foreach ($this->activeTickets() as $ticket) {
+            $assignee = $ticket->Assignee();
+            if (!$assignee || !$assignee->exists()) {
+                continue;
+            }
+            $id = (int) $assignee->ID;
+            $groups[$id] ??= ['member' => $assignee, 'tickets' => []];
+            $groups[$id]['tickets'][] = $ticket;
+        }
+        return $groups;
+    }
+
+    /**
+     * Reserves only the assignee group that is about to be dispatched.
+     *
+     * @param array<Ticket> $tickets
+     * @return array{member: Member, tickets: array<Ticket>, claims: array<array{id: int, token: string}>}
+     */
+    private function reserveWorklogClaims(array $tickets, Member $assignee): array
+    {
+        $group = ['member' => $assignee, 'tickets' => [], 'claims' => []];
+        $stateService = new TicketReminderStateService();
+        foreach ($tickets as $ticket) {
+            $episode = $stateService->activeEpisode($ticket, TicketReminderReason::WORKLOG);
+            if ($episode === null) {
+                continue;
+            }
+            $preference = $this->preferenceFor(TicketReminderReason::WORKLOG);
+            if (!TicketNotificationPolicy::eligibleRecipients($ticket, [$assignee], $preference)) {
+                $this->recordOutcome('skipped');
+                continue;
+            }
+            $claim = $this->claimWorklogTicket($ticket, $assignee, $episode);
+            if ($claim === null) {
+                continue;
+            }
+            $group['tickets'][] = $ticket;
+            $group['claims'][] = $claim;
+        }
+        return $group;
+    }
+
+    /**
+     * Acquires a worklog digest claim or records cooldown/concurrency suppression.
+     *
+     * @param Ticket $ticket
+     * @param Member $assignee
+     * @param string $episode
+     * @return array{id: int, token: string}|null
+     */
+    private function claimWorklogTicket(Ticket $ticket, Member $assignee, string $episode): ?array
+    {
+        $now = new DateTimeImmutable();
+        $cooldown = $this->cooldownHours();
+        $claim = (new TicketReminderDeliveryRepository())->claim(
+            $ticket,
+            $assignee,
+            TicketReminderReason::WORKLOG,
+            $episode,
+            $now,
+            $cooldown,
+            15
+        );
+        if ($claim === null) {
+            $this->recordOutcome('suppressed');
+        }
+        return $claim;
+    }
+
+    /**
+     * Rechecks every digest ticket before composing and handing off one aggregated email.
+     *
+     * @param array{member: Member, tickets: array<Ticket>, claims: array<array{id: int, token: string}>} $group
+     * @return void
+     */
+    private function dispatchWorklogDigest(array $group): void
+    {
+        $member = $group['member'];
+        $checks = [];
+        $tickets = [];
+        $claims = [];
+        foreach ($group['tickets'] as $index => $ticket) {
+            $preference = $this->preferenceFor(TicketReminderReason::WORKLOG);
+            if (TicketNotificationPolicy::eligibleRecipients($ticket, [$member], $preference)) {
+                $tickets[] = $ticket;
+                $claims[] = $group['claims'][$index];
+                $checks[] = ['ticket' => $ticket, 'preference' => $preference];
+                continue;
+            }
+            $this->recordSuppressedClaim($group['claims'][$index]);
+        }
+        if (!$tickets) {
+            return;
+        }
+        $now = new DateTimeImmutable();
+        $cooldown = $this->cooldownHours();
+        $ticketList = $this->formatTicketList($tickets);
+        $result = NotificationFacade::create()->dispatchReminder(
+            $tickets[0],
+            $member,
+            $this->preferenceFor(TicketReminderReason::WORKLOG),
+            fn(Member $recipient): array => $this->buildWorklogMessage($recipient, $ticketList),
+            false,
+            null,
+            $checks
+        );
+        foreach ($claims as $claim) {
+            $this->recordDispatch($claim, $result, new DateTimeImmutable(), $cooldown);
+        }
+    }
+
+    /**
+     * Marks a digest tuple failed when eligibility disappeared before composition.
+     *
+     * @param array{id: int, token: string} $claim
+     * @return void
+     */
+    private function recordSuppressedClaim(array $claim): void
+    {
+        $now = new DateTimeImmutable();
+        $cooldown = $this->cooldownHours();
+        $finished = (new TicketReminderDeliveryRepository())->finish(
+            $claim,
+            TicketReminderOutcome::FAILED,
+            'Recipient no longer eligible before digest dispatch.',
+            $now,
+            $cooldown
+        );
+        if (!$finished) {
+            $this->recordOutcome('failed');
+            $this->output?->writeln(
+                '<error>Could not persist suppressed worklog delivery #' . $claim['id'] . '.</error>'
+            );
+        }
+        $this->recordOutcome('suppressed');
+    }
+
+    /**
+     * Formats ticket identifiers for the aggregated worklog message.
+     *
+     * @param array<Ticket> $tickets
+     * @return string
+     */
+    private function formatTicketList(array $tickets): string
+    {
+        return implode(', ', array_map(
+            fn(Ticket $ticket): string => $ticket->TicketNumber . ' "' . $ticket->Summary . '"',
+            $tickets
+        ));
+    }
+
+    /**
+     * Builds the translated message for an individual reminder reason.
+     *
+     * @param Ticket $ticket
+     * @param string $reason
+     * @param Member $recipient
+     * @return array{0: string, 1: string}
+     */
+    private function buildMessage(Ticket $ticket, string $reason, Member $recipient): array
+    {
+        $values = [
+            'firstname' => $recipient->FirstName,
+            'ticket' => $ticket->TicketNumber,
+            'summary' => $ticket->Summary,
+        ];
+        return match ($reason) {
+            TicketReminderReason::OVERDUE => $this->overdueMessage($ticket, $values),
+            TicketReminderReason::STALE_OPEN => $this->staleMessage($ticket, $values),
+            TicketReminderReason::SLA_ESCALATION => $this->slaMessage($ticket, $values),
+            TicketReminderReason::INACTIVE => $this->inactiveMessage($ticket, $values),
+            default => ['', ''],
+        };
+    }
+
+    /**
+     * Builds the overdue message.
+     *
+     * @param Ticket $ticket
+     * @param array<string, mixed> $values
+     * @return array{0: string, 1: string}
+     */
+    private function overdueMessage(Ticket $ticket, array $values): array
+    {
+        $values['dueDate'] = $ticket->dbObject('DueDate')->Nice();
+        return [
+            _t(Ticket::class . '.OVERDUE_SUBJECT', 'Ticket overdue: {ticket}', $values),
+            _t(Ticket::class . '.OVERDUE_BODY', 'Hello {firstname}, the ticket {ticket} "{summary}" was due on {dueDate} and is still not closed.', $values),
+        ];
+    }
+
+    /**
+     * Builds the stale open message.
+     *
+     * @param Ticket $ticket
+     * @param array<string, mixed> $values
+     * @return array{0: string, 1: string}
+     */
+    private function staleMessage(Ticket $ticket, array $values): array
+    {
+        $values['startDate'] = $ticket->dbObject('StartDate')->Nice();
+        return [
+            _t(Ticket::class . '.STALE_SUBJECT', 'Ticket still open: {ticket}', $values),
+            _t(Ticket::class . '.STALE_BODY', 'Hello {firstname}, the ticket {ticket} "{summary}" has a start date of {startDate} but is still in status "Open".', $values),
+        ];
+    }
+
+    /**
+     * Builds the SLA escalation message.
+     *
+     * @param Ticket $ticket
+     * @param array<string, mixed> $values
+     * @return array{0: string, 1: string}
+     */
+    private function slaMessage(Ticket $ticket, array $values): array
+    {
+        $values['days'] = (int) $ticket->Project()->SlaEscalationDays;
+        return [
+            _t(Ticket::class . '.SLA_ESCALATION_SUBJECT', 'SLA escalation: {ticket}', $values),
+            _t(Ticket::class . '.SLA_ESCALATION_BODY', 'Hello {firstname}, the ticket {ticket} "{summary}" has been in progress for more than {days} days without activity.', $values),
+        ];
+    }
+
+    /**
+     * Builds the inactive ticket message.
+     *
+     * @param Ticket $ticket
+     * @param array<string, mixed> $values
+     * @return array{0: string, 1: string}
+     */
+    private function inactiveMessage(Ticket $ticket, array $values): array
+    {
+        $values['days'] = (int) TicketSystemConfig::currentRecord()->InactiveThresholdDays;
+        return [
+            _t(Ticket::class . '.INACTIVE_SUBJECT', 'Ticket inactive: {ticket}', $values),
+            _t(Ticket::class . '.INACTIVE_BODY', 'Hello {firstname}, the ticket {ticket} "{summary}" has not been updated in {days} days and is still open.', $values),
+        ];
+    }
+
+    /**
+     * Builds the aggregated worklog reminder message.
+     *
+     * @param Member $recipient
+     * @param string $ticketList
+     * @return array{0: string, 1: string}
+     */
+    private function buildWorklogMessage(Member $recipient, string $ticketList): array
+    {
+        return [
+            _t(Ticket::class . '.WORKLOG_REMINDER_SUBJECT', 'Work log reminder'),
+            _t(
+                Ticket::class . '.WORKLOG_REMINDER_BODY',
+                'Hello {firstname}, the following tickets have had no work logged in the past 7 days: {tickets}',
+                ['firstname' => $recipient->FirstName, 'tickets' => $ticketList]
+            ),
+        ];
+    }
+
+    /**
+     * Maps each reminder reason to its project preference field.
+     */
+    private function preferenceFor(string $reason): string
+    {
+        return $reason === TicketReminderReason::SLA_ESCALATION
+            ? 'NotifyOnSlaEscalation'
+            : ($reason === TicketReminderReason::WORKLOG
+                ? 'NotifyOnWorklogReminder'
+                : 'NotifyOnOverdue');
+    }
+
+    /**
+     * Preserves the 24-hour default for pre-existing configuration rows.
+     */
+    private function cooldownHours(): int
+    {
+        $configured = (int) TicketSystemConfig::currentRecord()->ReminderCooldownHours;
+        return $configured > 0 ? $configured : 24;
+    }
+
+    /**
+     * Gets project lead members for overdue and SLA reminders.
      *
      * @param Ticket $ticket
      * @return array<Member>
      */
-    private function collectStaleRecipients(Ticket $ticket): array
+    private function projectLeads(Ticket $ticket): array
     {
-        $recipients = [];
-        $seen = [];
-
-        $assignee = $ticket->Assignee();
-        if ($assignee && $assignee->exists()) {
-            if ($this->isMemberNotifiable((int) $assignee->ID, (int) $ticket->ProjectID, 'NotifyOnOverdue')) {
-                $recipients[] = $assignee;
+        $memberships = ProjectMember::get()->filter([
+            'ProjectID' => $ticket->ProjectID,
+            'Role' => [ProjectRole::PROJECT_ADMIN, ProjectRole::PROJECT_LEAD],
+        ]);
+        $members = [];
+        foreach ($memberships as $membership) {
+            $member = $membership->Member();
+            if ($member && $member->exists()) {
+                $members[] = $member;
             }
-            $seen[$assignee->ID] = true;
         }
+        return $members;
+    }
 
+    /**
+     * Returns the ticket author when one exists.
+     *
+     * @param Ticket $ticket
+     * @return array<Member>
+     */
+    private function ticketAuthor(Ticket $ticket): array
+    {
         $author = $ticket->Author();
-        if ($author && $author->exists() && !isset($seen[$author->ID])) {
-            if ($this->isMemberNotifiable((int) $author->ID, (int) $ticket->ProjectID, 'NotifyOnOverdue')) {
-                $recipients[] = $author;
-            }
-        }
-
-        return $recipients;
+        return $author && $author->exists() ? [$author] : [];
     }
 
     /**
-     * Sends overdue notification via the NotificationFacade.
+     * Combines the ticket author and project leads.
      *
      * @param Ticket $ticket
-     * @param array<Member> $recipients
-     * @return void
+     * @return array<Member>
      */
-    private function sendOverdueNotification(Ticket $ticket, array $recipients): void
+    private function authorAndLeads(Ticket $ticket): array
     {
-        $ticketNumber = $ticket->TicketNumber;
-        $summary = $ticket->Summary;
-        $dueDate = $ticket->dbObject('DueDate')->Nice();
+        return array_merge($this->ticketAuthor($ticket), $this->projectLeads($ticket));
+    }
 
-        NotificationFacade::create()->sendLocalizedWarning(
-            $recipients,
-            function (Member $recipient) use ($ticketNumber, $summary, $dueDate): array {
-                $subject = _t(
-                    Ticket::class . '.OVERDUE_SUBJECT',
-                    'Ticket overdue: {ticket}',
-                    ['ticket' => $ticketNumber]
-                );
-
-                $body = _t(
-                    Ticket::class . '.OVERDUE_BODY',
-                    'Hello {firstname}, the ticket {ticket} "{summary}" was due on {dueDate} and is still not closed.',
-                    [
-                        'firstname' => $recipient->FirstName,
-                        'ticket'    => $ticketNumber,
-                        'summary'   => $summary,
-                        'dueDate'   => $dueDate,
-                    ]
-                );
-
-                return [$subject, $body];
-            }
+    /**
+     * Combines the assignee and author for stale open reminders.
+     *
+     * @param Ticket $ticket
+     * @return array<Member>
+     */
+    private function assigneeAndAuthor(Ticket $ticket): array
+    {
+        $assignee = $ticket->Assignee();
+        return array_merge(
+            $assignee && $assignee->exists() ? [$assignee] : [],
+            $this->ticketAuthor($ticket)
         );
     }
 
     /**
-     * Sends stale open ticket notification via the NotificationFacade.
+     * Removes duplicate recipient members by ID.
      *
-     * @param Ticket $ticket
-     * @param array<Member> $recipients
-     * @return void
+     * @param array<Member> $members
+     * @return array<Member>
      */
-    private function sendStaleNotification(Ticket $ticket, array $recipients): void
+    private function uniqueMembers(array $members): array
     {
-        $ticketNumber = $ticket->TicketNumber;
-        $summary = $ticket->Summary;
-        $startDate = $ticket->dbObject('StartDate')->Nice();
-
-        NotificationFacade::create()->sendLocalizedInfo(
-            $recipients,
-            function (Member $recipient) use ($ticketNumber, $summary, $startDate): array {
-                $subject = _t(
-                    Ticket::class . '.STALE_SUBJECT',
-                    'Ticket still open: {ticket}',
-                    ['ticket' => $ticketNumber]
-                );
-
-                $body = _t(
-                    Ticket::class . '.STALE_BODY',
-                    'Hello {firstname}, the ticket {ticket} "{summary}" has a start date of {startDate} but is still in status "Open".',
-                    [
-                        'firstname' => $recipient->FirstName,
-                        'ticket'    => $ticketNumber,
-                        'summary'   => $summary,
-                        'startDate' => $startDate,
-                    ]
-                );
-
-                return [$subject, $body];
-            }
-        );
-    }
-
-    /**
-     * Checks tickets in "In Progress" that have not been edited within the project's SLA days.
-     *
-     * @param OutputInterface $output
-     * @return int Number of tickets escalated
-     */
-    private function checkSlaEscalation(OutputInterface $output): int
-    {
-        $projects = Project::get()->filter('SlaEscalationDays:GreaterThan', 0);
-        $count = 0;
-
-        foreach ($projects as $project) {
-            $threshold = date('Y-m-d H:i:s', strtotime('-' . $project->SlaEscalationDays . ' days'));
-
-            $tickets = $this->activeTickets()->filter([
-                'ProjectID'           => $project->ID,
-                'Status'              => TicketStatus::IN_PROGRESS,
-                'LastEdited:LessThan' => $threshold,
-            ]);
-
-            foreach ($tickets as $ticket) {
-                $recipients = $this->collectProjectLeads($ticket);
-
-                if (empty($recipients)) {
-                    continue;
-                }
-
-                $this->sendSlaEscalationNotification($ticket, $recipients, $project->SlaEscalationDays);
-                $count++;
-            }
+        $unique = [];
+        foreach ($members as $member) {
+            $unique[(int) $member->ID] = $member;
         }
-
-        $output->writeln('<comment>SLA escalation tickets notified: ' . $count . '</comment>');
-
-        return $count;
+        return array_values($unique);
     }
 
     /**
-     * Automatically closes tickets in "Done" status that have exceeded the project's auto-close days.
-     *
-     * @param OutputInterface $output
-     * @return int Number of tickets auto-closed
+     * Preserves automatic close behavior for valid-project tickets.
      */
-    private function autoCloseTickets(OutputInterface $output): int
+    private function autoCloseTickets(): int
     {
-        $projects = Project::get()->filter('AutoCloseDays:GreaterThan', 0);
         $count = 0;
-
-        foreach ($projects as $project) {
-            $threshold = date('Y-m-d H:i:s', strtotime('-' . $project->AutoCloseDays . ' days'));
-
+        foreach (Project::get()->filter('AutoCloseDays:GreaterThan', 0) as $project) {
+            $threshold = (new DateTimeImmutable())
+                ->modify('-' . (int) $project->AutoCloseDays . ' days')
+                ->format('Y-m-d H:i:s');
             $tickets = $this->activeTickets()->filter([
-                'ProjectID'           => $project->ID,
-                'Status'              => TicketStatus::DONE,
+                'ProjectID' => $project->ID,
+                'Status' => TicketStatus::DONE,
                 'LastEdited:LessThan' => $threshold,
             ]);
-
             foreach ($tickets as $ticket) {
                 $ticket->Status = TicketStatus::CLOSED;
                 $ticket->write();
@@ -350,400 +685,94 @@ class TicketReminderService
                 $count++;
             }
         }
-
-        $output->writeln('<comment>Tickets auto-closed: ' . $count . '</comment>');
-
         return $count;
     }
 
     /**
-     * Sends reminders to assignees who have active tickets but no work logs in the past 7 days.
-     *
-     * @param OutputInterface $output
-     * @return int Number of reminders sent
+     * Preserves the existing deadline-based priority escalation behavior.
      */
-    private function checkWorklogReminders(OutputInterface $output): int
-    {
-        $sevenDaysAgo = date('Y-m-d H:i:s', strtotime('-7 days'));
-
-        $activeTickets = $this->activeTickets()->filter([
-            'Status'      => [TicketStatus::IN_PROGRESS, TicketStatus::IN_REVIEW],
-            'AssigneeID:GreaterThan' => 0,
-        ]);
-
-        $assigneeTickets = [];
-
-        foreach ($activeTickets as $ticket) {
-            $recentLogs = $ticket->WorkLogs()->filter('Created:GreaterThan', $sevenDaysAgo);
-
-            if ($recentLogs->count() > 0) {
-                continue;
-            }
-
-            $assigneeID = (int) $ticket->AssigneeID;
-
-            if (!$this->isMemberNotifiable($assigneeID, (int) $ticket->ProjectID, 'NotifyOnWorklogReminder')) {
-                continue;
-            }
-
-            if (!isset($assigneeTickets[$assigneeID])) {
-                $assigneeTickets[$assigneeID] = [];
-            }
-
-            $assigneeTickets[$assigneeID][] = $ticket;
-        }
-
-        $count = 0;
-
-        foreach ($assigneeTickets as $memberID => $tickets) {
-            $member = Member::get()->byID($memberID);
-
-            if (!$member || !$member->exists()) {
-                continue;
-            }
-
-            $this->sendWorklogReminderNotification($member, $tickets);
-            $count++;
-        }
-
-        $output->writeln('<comment>Worklog reminders sent: ' . $count . '</comment>');
-
-        return $count;
-    }
-
-    /**
-     * Collects project leads/admins for a ticket's project.
-     *
-     * @param Ticket $ticket
-     * @return array<Member>
-     */
-    private function collectProjectLeads(Ticket $ticket): array
-    {
-        if (!$ticket->ProjectID) {
-            return [];
-        }
-
-        $leads = ProjectMember::get()->filter([
-            'ProjectID' => $ticket->ProjectID,
-            'Role'      => [ProjectRole::PROJECT_ADMIN, ProjectRole::PROJECT_LEAD],
-        ]);
-
-        $recipients = [];
-
-        foreach ($leads as $pm) {
-            $member = $pm->Member();
-            if ($member && $member->exists() && $pm->NotifyOnSlaEscalation) {
-                $recipients[] = $member;
-            }
-        }
-
-        return $recipients;
-    }
-
-    /**
-     * Sends SLA escalation notification to project leads.
-     *
-     * @param Ticket $ticket
-     * @param array<Member> $recipients
-     * @param int $days
-     * @return void
-     */
-    private function sendSlaEscalationNotification(Ticket $ticket, array $recipients, int $days): void
-    {
-        $ticketNumber = $ticket->TicketNumber;
-        $summary = $ticket->Summary;
-
-        NotificationFacade::create()->sendLocalizedWarning(
-            $recipients,
-            function (Member $recipient) use ($ticketNumber, $summary, $days): array {
-                $subject = _t(
-                    Ticket::class . '.SLA_ESCALATION_SUBJECT',
-                    'SLA escalation: {ticket}',
-                    ['ticket' => $ticketNumber]
-                );
-
-                $body = _t(
-                    Ticket::class . '.SLA_ESCALATION_BODY',
-                    'Hello {firstname}, the ticket {ticket} "{summary}" has been in progress for more than {days} days without activity.',
-                    [
-                        'firstname' => $recipient->FirstName,
-                        'ticket'    => $ticketNumber,
-                        'summary'   => $summary,
-                        'days'      => $days,
-                    ]
-                );
-
-                return [$subject, $body];
-            }
-        );
-    }
-
-    /**
-     * Sends a worklog reminder notification to an assignee for tickets without recent work logs.
-     *
-     * @param Member $member
-     * @param array<Ticket> $tickets
-     * @return void
-     */
-    private function sendWorklogReminderNotification(Member $member, array $tickets): void
-    {
-        $ticketList = implode(', ', array_map(
-            fn(Ticket $t): string => $t->TicketNumber . ' "' . $t->Summary . '"',
-            $tickets
-        ));
-
-        NotificationFacade::create()->sendLocalizedInfo(
-            [$member],
-            function (Member $recipient) use ($ticketList): array {
-                $subject = _t(
-                    Ticket::class . '.WORKLOG_REMINDER_SUBJECT',
-                    'Work log reminder'
-                );
-
-                $body = _t(
-                    Ticket::class . '.WORKLOG_REMINDER_BODY',
-                    'Hello {firstname}, the following tickets have had no work logged in the past 7 days: {tickets}',
-                    [
-                        'firstname' => $recipient->FirstName,
-                        'tickets'   => $ticketList,
-                    ]
-                );
-
-                return [$subject, $body];
-            }
-        );
-    }
-
-    /**
-     * Checks if a member has the given notification setting enabled for a project.
-     *
-     * @param int $memberID
-     * @param int $projectID
-     * @param string $settingField
-     * @return bool
-     */
-    private function isMemberNotifiable(int $memberID, int $projectID, string $settingField): bool
-    {
-        if ($projectID <= 0 || $memberID <= 0) {
-            return true;
-        }
-
-        $membership = ProjectMember::get()->filter([
-            'ProjectID' => $projectID,
-            'MemberID'  => $memberID,
-        ])->first();
-
-        if (!$membership) {
-            return true;
-        }
-
-        return (bool) $membership->$settingField;
-    }
-
-    /**
-     * Checks for tickets without a due date that have not been edited for a long time.
-     *
-     * The threshold is configured in TicketSystemConfig::InactiveThresholdDays.
-     * If the value is 0, this check is skipped.
-     *
-     * Conditions:
-     * - Status is not CLOSED or DONE
-     * - DueDate is empty
-     * - StartDate is empty or in the past
-     * - LastEdited is older than the configured threshold
-     *
-     * Notifies the ticket author.
-     *
-     * @param OutputInterface $output
-     * @return int Number of reminders sent
-     */
-    private function checkInactiveTickets(OutputInterface $output): int
-    {
-        $config = TicketSystemConfig::currentRecord();
-        $thresholdDays = (int) $config->InactiveThresholdDays;
-
-        if ($thresholdDays <= 0) {
-            $output->writeln('<comment>Inactive ticket check disabled (threshold = 0).</comment>');
-            return 0;
-        }
-
-        $threshold = date('Y-m-d H:i:s', strtotime('-' . $thresholdDays . ' days'));
-        $today = DBDatetime::now()->Format('y-MM-dd');
-
-        $tickets = $this->activeTickets()->filter([
-            'Status'              => [TicketStatus::OPEN, TicketStatus::IN_PROGRESS, TicketStatus::IN_REVIEW],
-            'LastEdited:LessThan' => $threshold,
-            'DueDate'             => null,
-        ])->filterAny([
-            'StartDate'            => null,
-            'StartDate:LessThan'   => $today,
-        ]);
-
-        $count = 0;
-
-        foreach ($tickets as $ticket) {
-            $author = $ticket->Author();
-
-            if (!$author || !$author->exists()) {
-                continue;
-            }
-
-            if (!$this->isMemberNotifiable((int) $author->ID, (int) $ticket->ProjectID, 'NotifyOnOverdue')) {
-                continue;
-            }
-
-            $this->sendInactiveNotification($ticket, $author, $thresholdDays);
-            $count++;
-        }
-
-        $output->writeln('<comment>Inactive ticket reminders sent: ' . $count . '</comment>');
-
-        return $count;
-    }
-
-    /**
-     * Sends an inactive ticket reminder to the author.
-     *
-     * @param Ticket $ticket
-     * @param Member $author
-     * @param int $days
-     * @return void
-     */
-    private function sendInactiveNotification(Ticket $ticket, Member $author, int $days): void
-    {
-        $ticketNumber = $ticket->TicketNumber;
-        $summary = $ticket->Summary;
-
-        NotificationFacade::create()->sendLocalizedInfo(
-            [$author],
-            function (Member $recipient) use ($ticketNumber, $summary, $days): array {
-                $subject = _t(
-                    Ticket::class . '.INACTIVE_SUBJECT',
-                    'Ticket inactive: {ticket}',
-                    ['ticket' => $ticketNumber]
-                );
-
-                $body = _t(
-                    Ticket::class . '.INACTIVE_BODY',
-                    'Hello {firstname}, the ticket {ticket} "{summary}" has not been updated in {days} days and is still open.',
-                    [
-                        'firstname' => $recipient->FirstName,
-                        'ticket'    => $ticketNumber,
-                        'summary'   => $summary,
-                        'days'      => $days,
-                    ]
-                );
-
-                return [$subject, $body];
-            }
-        );
-    }
-
-    /**
-     * Minutes per working day (8 hours).
-     */
-    private const MINUTES_PER_WORK_DAY = 480;
-
-    /**
-     * Escalates priority of tickets whose remaining work exceeds available working time until due date.
-     *
-     * Normal → High, High → Critical. Already critical tickets are not changed.
-     *
-     * @param OutputInterface $output
-     * @return int Number of tickets escalated
-     */
-    private function escalatePriorityByDeadline(OutputInterface $output): int
+    private function escalatePriorityByDeadline(): int
     {
         $tickets = $this->activeTickets()->filter([
             'Status' => [TicketStatus::OPEN, TicketStatus::IN_PROGRESS, TicketStatus::IN_REVIEW],
             'Priority:not' => TicketPriority::CRITICAL,
             'OriginalEstimateMinutes:GreaterThan' => 0,
         ])->exclude('DueDate', null);
-
         $count = 0;
-
         foreach ($tickets as $ticket) {
-            if ($this->shouldEscalatePriority($ticket)) {
-                $ticket->Priority = $this->getNextPriority($ticket->Priority);
-                $ticket->write();
-                $count++;
+            if (!$this->shouldEscalatePriority($ticket)) {
+                continue;
             }
+            $ticket->Priority = $this->getNextPriority($ticket->Priority);
+            $ticket->write();
+            $count++;
         }
-
-        $output->writeln('<comment>Priority escalated by deadline: ' . $count . '</comment>');
-
         return $count;
     }
 
     /**
-     * Determines whether a ticket's priority should be escalated.
-     *
-     * @param Ticket $ticket
-     * @return bool
+     * Determines whether remaining work exceeds the time until the due date.
      */
     private function shouldEscalatePriority(Ticket $ticket): bool
     {
-        $remainingMinutes = (int) $ticket->OriginalEstimateMinutes - $ticket->getTotalTimeSpentMinutes();
-
-        if ($remainingMinutes <= 0) {
+        $remaining = (int) $ticket->OriginalEstimateMinutes - $ticket->getTotalTimeSpentMinutes();
+        if ($remaining <= 0) {
             return false;
         }
-
-        $today = new \DateTime('today');
-        $dueDate = new \DateTime($ticket->DueDate);
-
-        if ($dueDate <= $today) {
-            return true;
-        }
-
-        $availableWorkDays = $this->countWorkingDays($today, $dueDate);
-        $availableMinutes = $availableWorkDays * self::MINUTES_PER_WORK_DAY;
-
-        return $remainingMinutes > $availableMinutes;
+        $today = new DateTimeImmutable('today');
+        $dueDate = new DateTimeImmutable((string) $ticket->DueDate);
+        return $dueDate <= $today
+            || $remaining > $this->countWorkingDays($today, $dueDate) * 480;
     }
 
     /**
-     * Returns the next higher priority level.
-     *
-     * @param string $currentPriority
-     * @return string
+     * Selects the next priority value.
      */
-    private function getNextPriority(string $currentPriority): string
+    private function getNextPriority(string $current): string
     {
-        return match ($currentPriority) {
+        return match ($current) {
             TicketPriority::NORMAL => TicketPriority::HIGH,
-            TicketPriority::HIGH   => TicketPriority::CRITICAL,
-            default                => TicketPriority::CRITICAL,
+            TicketPriority::HIGH => TicketPriority::CRITICAL,
+            default => TicketPriority::CRITICAL,
         };
     }
 
     /**
-     * Counts working days (Mon–Fri) between two dates, excluding the start date.
-     *
-     * @param \DateTime $start
-     * @param \DateTime $end
-     * @return int
+     * Counts weekdays after start through the due date.
      */
-    private function countWorkingDays(\DateTime $start, \DateTime $end): int
+    private function countWorkingDays(DateTimeImmutable $start, DateTimeImmutable $end): int
     {
-        $workDays = 0;
-        $current = clone $start;
-        $current->modify('+1 day');
-
-        while ($current <= $end) {
-            $dayOfWeek = (int) $current->format('N');
-
-            if ($dayOfWeek <= 5) {
-                $workDays++;
+        $days = 0;
+        for ($date = $start->modify('+1 day'); $date <= $end; $date = $date->modify('+1 day')) {
+            if ((int) $date->format('N') <= 5) {
+                $days++;
             }
-
-            $current->modify('+1 day');
         }
+        return $days;
+    }
 
-        return $workDays;
+    /**
+     * Counts a task outcome.
+     */
+    private function recordOutcome(string $outcome): void
+    {
+        if (isset($this->outcomes[$outcome])) {
+            $this->outcomes[$outcome]++;
+        }
+    }
+
+    /**
+     * Writes operator-visible delivery and automation totals.
+     */
+    private function writeSummary(OutputInterface $output, int $invalid, int $closed, int $escalated): void
+    {
+        $this->outcomes['skipped'] += $invalid;
+        $output->writeln('<info>Reminder delivery summary:</info>');
+        foreach ($this->outcomes as $outcome => $count) {
+            $output->writeln('<comment>' . ucfirst($outcome) . ': ' . $count . '</comment>');
+        }
+        $output->writeln('<comment>Invalid project tickets skipped: ' . $invalid . '</comment>');
+        $output->writeln('<comment>Automatically closed: ' . $closed . '</comment>');
+        $output->writeln('<comment>Priority escalated: ' . $escalated . '</comment>');
     }
 }
-
-
-
-

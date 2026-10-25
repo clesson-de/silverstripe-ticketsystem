@@ -5,14 +5,13 @@ declare(strict_types=1);
 namespace Clesson\TicketSystem\Model;
 
 use Clesson\TicketSystem\Constant\TicketLinkType;
-use Clesson\TicketSystem\Constant\TicketPermission;
+use Clesson\TicketSystem\Service\TicketAccessPolicy;
 use Clesson\TicketSystem\Service\NotificationFacade;
 use SilverStripe\Forms\DropdownField;
 use SilverStripe\Forms\FieldList;
 use SilverStripe\ORM\DataObject;
 use SilverStripe\Core\Validation\ValidationResult;
 use SilverStripe\Security\Member;
-use SilverStripe\Security\Permission;
 use SilverStripe\Security\Security;
 
 /**
@@ -96,7 +95,12 @@ class TicketLink extends DataObject
 
         $sourceTicket = $this->SourceTicket();
 
-        if (!$sourceTicket || !$sourceTicket->exists()) {
+        if (
+            !$sourceTicket
+            || !$sourceTicket->exists()
+            || !TicketAccessPolicy::canAccessTicket($sourceTicket)
+            || !TicketAccessPolicy::canAccessTicket($this->TargetTicket())
+        ) {
             return;
         }
 
@@ -104,8 +108,9 @@ class TicketLink extends DataObject
         $targetNumber = $targetTicket?->TicketNumber ?? '';
 
         TicketLog::log($sourceTicket, 'LINK_ADDED', [
-            'type'   => TicketLinkType::label($this->LinkType),
+            'type' => TicketLinkType::label($this->LinkType),
             'ticket' => $targetNumber,
+            'targetTicketID' => (int) $this->TargetTicketID,
         ]);
 
         $this->notifyLinkStakeholders($sourceTicket);
@@ -153,7 +158,11 @@ class TicketLink extends DataObject
         $linkType = TicketLinkType::label($this->LinkType);
         $targetNumber = $this->TargetTicket()?->TicketNumber ?? '';
 
-        NotificationFacade::create()->sendLocalizedInfo($recipients, function (Member $recipient) use ($ticketNumber, $summary, $linkType, $targetNumber): array {
+        NotificationFacade::create()->sendTicketLocalizedInfo(
+            $ticket,
+            $recipients,
+            'NotifyOnLink',
+            function (Member $recipient) use ($ticketNumber, $summary, $linkType, $targetNumber): array {
             $subject = _t(
                 Ticket::class . '.LINK_NOTIFICATION_SUBJECT',
                 'Ticket linked: {ticket}',
@@ -172,8 +181,10 @@ class TicketLink extends DataObject
                 ]
             );
 
-            return [$subject, $body];
-        });
+                return [$subject, $body];
+            },
+            $this->TargetTicket()
+        );
     }
 
     /**
@@ -186,7 +197,7 @@ class TicketLink extends DataObject
     private function isMemberNotifiable(int $memberID, int $projectID): bool
     {
         if ($projectID <= 0 || $memberID <= 0) {
-            return true;
+            return false;
         }
 
         $membership = ProjectMember::get()->filter([
@@ -195,7 +206,7 @@ class TicketLink extends DataObject
         ])->first();
 
         if (!$membership) {
-            return true;
+            return false;
         }
 
         return (bool) $membership->NotifyOnLink;
@@ -211,7 +222,7 @@ class TicketLink extends DataObject
         $target = $this->TargetTicket();
         $label = TicketLinkType::label($this->LinkType);
 
-        if ($target && $target->exists()) {
+        if ($target && $target->exists() && TicketAccessPolicy::canAccessTicket($target)) {
             return $label . ' ' . $target->TicketNumber;
         }
 
@@ -267,6 +278,24 @@ class TicketLink extends DataObject
             ));
         }
 
+        $source = $this->SourceTicket();
+        $target = $this->TargetTicket();
+        if (
+            !$source
+            || !$source->exists()
+            || !$target
+            || !$target->exists()
+            || $source->isArchived()
+            || $target->isArchived()
+            || !TicketAccessPolicy::canAccessTicket($source)
+            || !TicketAccessPolicy::canAccessTicket($target)
+        ) {
+            $result->addError(_t(
+                __CLASS__ . '.TICKET_ACCESS_DENIED',
+                'You must be able to access both tickets to create or edit a link.'
+            ));
+        }
+
         return $result;
     }
 
@@ -286,7 +315,7 @@ class TicketLink extends DataObject
         $targetTicketField = DropdownField::create(
             'TargetTicketID',
             $this->fieldLabel('TargetTicket'),
-            Ticket::get()->map('ID', 'Title')
+            TicketAccessPolicy::accessibleTickets()->map('ID', 'Title')
         )->setEmptyString(_t(__CLASS__ . '.SELECT_TICKET', '-- Select ticket --'));
 
         $fields->addFieldsToTab('Root.Main', [$linkTypeField, $targetTicketField]);
@@ -296,21 +325,26 @@ class TicketLink extends DataObject
 
     /**
      * Ticket users and ticket admins may create links.
-     * Cannot create links on archived tickets.
+     * Authorizes the source before the target is selected in the add form.
+     * Final source and target relations are checked by validate().
      *
      * @param mixed $member
+     * @param array $context
      * @return bool
      */
     public function canCreate($member = null, $context = []): bool
     {
-        if ($this->SourceTicketID) {
-            $ticket = $this->SourceTicket();
-            if ($ticket && $ticket->isArchived()) {
-                return false;
-            }
-        }
+        $source = $context['Parent'] ?? $this->SourceTicket();
+        $target = $this->TargetTicket();
 
-        return Permission::check([TicketPermission::ADMIN, TicketPermission::USER], 'any', $member);
+        return $source instanceof Ticket && $source->exists()
+            && !$source->isArchived()
+            && TicketAccessPolicy::canAccessTicket($source, $member)
+            && (!$this->TargetTicketID || (
+                $target && $target->exists()
+                && !$target->isArchived()
+                && TicketAccessPolicy::canAccessTicket($target, $member)
+            ));
     }
 
     /**
@@ -321,7 +355,12 @@ class TicketLink extends DataObject
      */
     public function canEdit($member = null): bool
     {
-        return Permission::check([TicketPermission::ADMIN, TicketPermission::USER], 'any', $member);
+        if (!$this->isInDB()) {
+            return $this->canCreate($member);
+        }
+
+        return TicketAccessPolicy::canAccessTicket($this->SourceTicket(), $member)
+            && TicketAccessPolicy::canAccessTicket($this->TargetTicket(), $member);
     }
 
     /**
@@ -332,7 +371,8 @@ class TicketLink extends DataObject
      */
     public function canDelete($member = null): bool
     {
-        return Permission::check([TicketPermission::ADMIN, TicketPermission::USER], 'any', $member);
+        return TicketAccessPolicy::canAccessTicket($this->SourceTicket(), $member)
+            && TicketAccessPolicy::canAccessTicket($this->TargetTicket(), $member);
     }
 
     /**
@@ -343,9 +383,11 @@ class TicketLink extends DataObject
      */
     public function canView($member = null): bool
     {
-        return Permission::check([TicketPermission::ADMIN, TicketPermission::USER], 'any', $member);
+        if (!$this->isInDB()) {
+            return $this->canCreate($member);
+        }
+
+        return TicketAccessPolicy::canAccessTicket($this->SourceTicket(), $member)
+            && TicketAccessPolicy::canAccessTicket($this->TargetTicket(), $member);
     }
 }
-
-
-

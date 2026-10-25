@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { Attachment, ApiResponse } from '../types';
 
 interface AttachmentSectionProps {
@@ -6,23 +6,25 @@ interface AttachmentSectionProps {
     ticketId: number;
     apiUrl: string;
     onUpdated: (attachments: Attachment[]) => void;
+    dropTargetRef?: React.RefObject<HTMLElement>;
 }
 
 /**
- * Displays file attachments with upload, view, and download.
+ * Displays file attachments. Files are uploaded by dragging them onto the modal.
  */
 export const AttachmentSection: React.FC<AttachmentSectionProps> = ({
     attachments,
     ticketId,
     apiUrl,
     onUpdated,
+    dropTargetRef,
 }) => {
     const [uploading, setUploading] = useState(false);
-    const fileInputRef = useRef<HTMLInputElement>(null);
+    const [dragOver, setDragOver] = useState(false);
+    const dragCounter = useRef(0);
 
-    const handleUpload = useCallback(
-        async (e: React.ChangeEvent<HTMLInputElement>) => {
-            const files = e.target.files;
+    const uploadFiles = useCallback(
+        async (files: FileList | File[]) => {
             if (!files || files.length === 0) return;
 
             setUploading(true);
@@ -50,20 +52,68 @@ export const AttachmentSection: React.FC<AttachmentSectionProps> = ({
                 // silent fail
             } finally {
                 setUploading(false);
-                if (fileInputRef.current) {
-                    fileInputRef.current.value = '';
-                }
             }
         },
         [apiUrl, ticketId, onUpdated]
     );
 
+    useEffect(() => {
+        const target = dropTargetRef?.current;
+        if (!target) return;
+
+        const hasFiles = (e: DragEvent) =>
+            !!e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files');
+
+        const onDragEnter = (e: DragEvent) => {
+            if (!hasFiles(e)) return;
+            e.preventDefault();
+            dragCounter.current += 1;
+            setDragOver(true);
+        };
+        const onDragOver = (e: DragEvent) => {
+            if (!hasFiles(e)) return;
+            e.preventDefault();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+        };
+        const onDragLeave = (e: DragEvent) => {
+            if (!hasFiles(e)) return;
+            dragCounter.current = Math.max(0, dragCounter.current - 1);
+            if (dragCounter.current === 0) setDragOver(false);
+        };
+        const onDrop = (e: DragEvent) => {
+            if (!hasFiles(e)) return;
+            e.preventDefault();
+            dragCounter.current = 0;
+            setDragOver(false);
+            const files = e.dataTransfer?.files;
+            if (files && files.length > 0) {
+                void uploadFiles(files);
+            }
+        };
+
+        target.addEventListener('dragenter', onDragEnter);
+        target.addEventListener('dragover', onDragOver);
+        target.addEventListener('dragleave', onDragLeave);
+        target.addEventListener('drop', onDrop);
+        return () => {
+            target.removeEventListener('dragenter', onDragEnter);
+            target.removeEventListener('dragover', onDragOver);
+            target.removeEventListener('dragleave', onDragLeave);
+            target.removeEventListener('drop', onDrop);
+        };
+    }, [dropTargetRef, uploadFiles]);
+
     return (
         <div className="tb-section">
-            <h4 className="tb-section__title">Attachments ({attachments.length})</h4>
+            <h4 className="tb-section__title">
+                Attachments ({attachments.length})
+                {uploading && <span className="tb-attachments__uploading"> — Uploading…</span>}
+            </h4>
 
-            {attachments.length === 0 && (
-                <p className="tb-section__empty">No attachments.</p>
+            {attachments.length === 0 && !dragOver && (
+                <p className="tb-section__empty">
+                    Keine Anhänge — Dateien ins Fenster ziehen zum Hochladen.
+                </p>
             )}
 
             {attachments.length > 0 && (
@@ -84,19 +134,9 @@ export const AttachmentSection: React.FC<AttachmentSectionProps> = ({
                 </ul>
             )}
 
-            <div className="tb-attachments__upload">
-                <label className="ticketboard-modal__btn ticketboard-modal__btn--cancel">
-                    {uploading ? 'Uploading…' : 'Upload file'}
-                    <input
-                        ref={fileInputRef}
-                        type="file"
-                        multiple
-                        onChange={handleUpload}
-                        disabled={uploading}
-                        style={{ display: 'none' }}
-                    />
-                </label>
-            </div>
+            {dragOver && (
+                <div className="tb-attachments__dropzone">Zum Hochladen loslassen…</div>
+            )}
         </div>
     );
 };

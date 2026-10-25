@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Clesson\TicketSystem\Controller;
 
 use Clesson\TicketSystem\Model\TicketboardPage;
+use Clesson\TicketSystem\Service\TicketAccessPolicy;
 use SilverStripe\CMS\Controllers\ContentController;
 use SilverStripe\Control\Director;
 use SilverStripe\Control\HTTPResponse_Exception;
@@ -30,7 +31,7 @@ class TicketboardPageController extends ContentController
     {
         parent::init();
 
-        if (!Security::getCurrentUser()) {
+        if (!TicketAccessPolicy::hasTicketPermission()) {
             $response = Security::permissionFailure($this);
             throw new HTTPResponse_Exception($response, $response->getStatusCode());
         }
@@ -62,4 +63,3 @@ class TicketboardPageController extends ContentController
         return (int) $page->ProjectID;
     }
 }
-

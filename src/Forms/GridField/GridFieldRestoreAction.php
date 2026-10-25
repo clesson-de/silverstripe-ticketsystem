@@ -64,7 +64,7 @@ class GridFieldRestoreAction implements GridField_ColumnProvider, GridField_Acti
      */
     public function getColumnContent($gridField, $record, $columnName): string
     {
-        if (!$record->canEdit()) {
+        if (!$record->canRestore()) {
             return '';
         }
 
@@ -102,9 +102,8 @@ class GridFieldRestoreAction implements GridField_ColumnProvider, GridField_Acti
         $id = (int) ($arguments['RecordID'] ?? 0);
         $ticket = Ticket::get()->byID($id);
 
-        if ($ticket && $ticket->isArchived()) {
+        if ($ticket && $ticket->canRestore()) {
             $ticket->restore();
         }
     }
 }
-

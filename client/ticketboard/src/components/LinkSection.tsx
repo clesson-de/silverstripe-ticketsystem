@@ -1,14 +1,148 @@
-import React from 'react';
-import { TicketLink } from '../types';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+    ApiResponse,
+    SelectOption,
+    TicketLink,
+    TicketSearchResponse,
+    TicketSuggestion,
+} from '../types';
 
 interface LinkSectionProps {
     links: TicketLink[];
+    linkTypes: SelectOption[];
+    ticketId: number;
+    apiUrl: string;
+    onUpdated: (links: TicketLink[]) => void;
 }
 
 /**
- * Displays linked tickets (read-only list).
+ * Displays linked tickets and lets the user add/remove links via autocomplete.
  */
-export const LinkSection: React.FC<LinkSectionProps> = ({ links }) => {
+export const LinkSection: React.FC<LinkSectionProps> = ({
+    links,
+    linkTypes,
+    ticketId,
+    apiUrl,
+    onUpdated,
+}) => {
+    const [query, setQuery] = useState('');
+    const [suggestions, setSuggestions] = useState<TicketSuggestion[]>([]);
+    const [searching, setSearching] = useState(false);
+    const [showSuggestions, setShowSuggestions] = useState(false);
+    const [linkType, setLinkType] = useState<string>(
+        linkTypes[0]?.value ?? 'relates_to'
+    );
+    const wrapperRef = useRef<HTMLDivElement>(null);
+    const debounceRef = useRef<number | null>(null);
+
+    useEffect(() => {
+        if (linkTypes.length > 0 && !linkTypes.find((t) => t.value === linkType)) {
+            setLinkType(linkTypes[0].value);
+        }
+    }, [linkTypes, linkType]);
+
+    // Debounced fetch of suggestions
+    useEffect(() => {
+        if (debounceRef.current !== null) {
+            window.clearTimeout(debounceRef.current);
+        }
+
+        if (query.trim().length < 2) {
+            setSuggestions([]);
+            return;
+        }
+
+        debounceRef.current = window.setTimeout(async () => {
+            setSearching(true);
+            try {
+                const response = await fetch(
+                    `${apiUrl}/search-tickets?q=${encodeURIComponent(query)}&excludeId=${ticketId}`,
+                    { credentials: 'same-origin' }
+                );
+                const data: TicketSearchResponse = await response.json();
+                if (data.success) {
+                    setSuggestions(data.results);
+                }
+            } catch {
+                // silent fail
+            } finally {
+                setSearching(false);
+            }
+        }, 200);
+
+        return () => {
+            if (debounceRef.current !== null) {
+                window.clearTimeout(debounceRef.current);
+            }
+        };
+    }, [query, apiUrl, ticketId]);
+
+    // Close suggestions on outside click
+    useEffect(() => {
+        const handler = (e: MouseEvent) => {
+            if (
+                wrapperRef.current &&
+                !wrapperRef.current.contains(e.target as Node)
+            ) {
+                setShowSuggestions(false);
+            }
+        };
+        document.addEventListener('mousedown', handler);
+        return () => document.removeEventListener('mousedown', handler);
+    }, []);
+
+    const addLink = useCallback(
+        async (targetId: number) => {
+            const formData = new FormData();
+            formData.append('TicketID', String(ticketId));
+            formData.append('TargetTicketID', String(targetId));
+            formData.append('LinkType', linkType);
+
+            try {
+                const response = await fetch(`${apiUrl}/add-link`, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    body: formData,
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                });
+                const data: ApiResponse = await response.json();
+                if (data.success && data.links) {
+                    onUpdated(data.links);
+                    setQuery('');
+                    setSuggestions([]);
+                    setShowSuggestions(false);
+                }
+            } catch {
+                // silent fail
+            }
+        },
+        [apiUrl, ticketId, linkType, onUpdated]
+    );
+
+    const removeLink = useCallback(
+        async (linkId: number) => {
+            const formData = new FormData();
+            formData.append('TicketID', String(ticketId));
+            formData.append('LinkID', String(linkId));
+
+            try {
+                const response = await fetch(`${apiUrl}/remove-link`, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    body: formData,
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                });
+                const data: ApiResponse = await response.json();
+                if (data.success && data.links) {
+                    onUpdated(data.links);
+                }
+            } catch {
+                // silent fail
+            }
+        },
+        [apiUrl, ticketId, onUpdated]
+    );
+
     return (
         <div className="tb-section">
             <h4 className="tb-section__title">Linked Tickets ({links.length})</h4>
@@ -18,25 +152,96 @@ export const LinkSection: React.FC<LinkSectionProps> = ({ links }) => {
             )}
 
             {links.length > 0 && (
-                <table className="tb-links__table">
-                    <thead>
-                        <tr>
-                            <th>Type</th>
-                            <th>Ticket</th>
-                            <th>Summary</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {links.map((link) => (
-                            <tr key={link.id}>
-                                <td className="tb-links__type">{link.linkType}</td>
-                                <td className="tb-links__number">{link.targetTicketNumber}</td>
-                                <td className="tb-links__summary">{link.targetTicketSummary}</td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
+                <ul className="tb-links__list">
+                    {links.map((link) => (
+                        <li key={link.id} className="tb-links__item">
+                            <a
+                                href="#"
+                                className="tb-links__link"
+                                onClick={(e) => e.preventDefault()}
+                                title={`${link.linkType} ${link.targetTicketNumber} — ${link.targetTicketSummary}`}
+                            >
+                                <span className="tb-links__link-type">{link.linkType}</span>
+                                <span className="tb-links__link-number">{link.targetTicketNumber}</span>
+                                <span className="tb-links__link-summary">{link.targetTicketSummary}</span>
+                            </a>
+                            <button
+                                type="button"
+                                className="tb-links__remove"
+                                onClick={() => void removeLink(link.id)}
+                                aria-label="Verknüpfung entfernen"
+                                title="Verknüpfung entfernen"
+                            >
+                                ✕
+                            </button>
+                        </li>
+                    ))}
+                </ul>
             )}
+
+            <div ref={wrapperRef} className="tb-links__add">
+                <select
+                    className="tb-links__type-select"
+                    value={linkType}
+                    onChange={(e) => setLinkType(e.target.value)}
+                >
+                    {linkTypes.map((t) => (
+                        <option key={t.value} value={t.value}>
+                            {t.label}
+                        </option>
+                    ))}
+                </select>
+
+                <div className="tb-links__autocomplete">
+                    <input
+                        type="text"
+                        className="tb-links__search-input"
+                        placeholder="Ticket verknüpfen — Nummer oder Titel eingeben…"
+                        value={query}
+                        onChange={(e) => {
+                            setQuery(e.target.value);
+                            setShowSuggestions(true);
+                        }}
+                        onFocus={() => setShowSuggestions(true)}
+                    />
+                    {searching && (
+                        <span className="tb-links__searching">Suche…</span>
+                    )}
+
+                    {showSuggestions && suggestions.length > 0 && (
+                        <ul className="tb-links__suggestions">
+                            {suggestions.map((s) => (
+                                <li
+                                    key={s.id}
+                                    className="tb-links__suggestion"
+                                    onMouseDown={(e) => {
+                                        e.preventDefault();
+                                        void addLink(s.id);
+                                    }}
+                                >
+                                    <span className="tb-links__suggestion-number">
+                                        {s.ticketNumber}
+                                    </span>
+                                    <span className="tb-links__suggestion-summary">
+                                        {s.summary}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+
+                    {showSuggestions &&
+                        !searching &&
+                        query.trim().length >= 2 &&
+                        suggestions.length === 0 && (
+                            <ul className="tb-links__suggestions">
+                                <li className="tb-links__suggestion tb-links__suggestion--empty">
+                                    Keine Treffer
+                                </li>
+                            </ul>
+                        )}
+                </div>
+            </div>
         </div>
     );
 };

@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace Clesson\TicketSystem\Model;
 
 use Clesson\TicketSystem\Constant\ProjectRole;
-use Clesson\TicketSystem\Constant\TicketPermission;
 use Clesson\TicketSystem\Constant\TicketStatus;
 use Clesson\TicketSystem\Form\GridFieldConfig_MembersInProject;
 use Clesson\TicketSystem\Form\KanbanBoardField;
+use Clesson\TicketSystem\Service\TicketReminderStateService;
+use Clesson\TicketSystem\Service\TicketAccessPolicy;
 use SilverStripe\Forms\FieldList;
 use SilverStripe\Forms\GridField\GridField;
 use SilverStripe\Forms\NumericField;
@@ -19,7 +20,6 @@ use SilverStripe\ORM\DataObject;
 use SilverStripe\ORM\HasManyList;
 use SilverStripe\Core\Validation\ValidationResult;
 use SilverStripe\Security\Member;
-use SilverStripe\Security\Permission;
 use SilverStripe\Security\Security;
 
 /**
@@ -151,6 +151,7 @@ class Project extends DataObject
     public function onAfterWrite(): void
     {
         parent::onAfterWrite();
+        $this->syncReminderEpisodes();
 
         if (!$this->AuthorID) {
             return;
@@ -174,6 +175,20 @@ class Project extends DataObject
         $membership->MemberID  = $this->AuthorID;
         $membership->Role      = ProjectRole::PROJECT_ADMIN;
         $membership->write();
+    }
+
+    /**
+     * Updates ticket episodes when project reminder thresholds change.
+     */
+    private function syncReminderEpisodes(): void
+    {
+        if (!$this->isChanged('SlaEscalationDays')) {
+            return;
+        }
+        $stateService = new TicketReminderStateService();
+        foreach ($this->Tickets()->filter('ArchivedAt', null) as $ticket) {
+            $stateService->syncTicket($ticket);
+        }
     }
 
     /**
@@ -366,7 +381,7 @@ class Project extends DataObject
      */
     public function canCreate($member = null, $context = []): bool
     {
-        return Permission::check(TicketPermission::ADMIN, 'any', $member);
+        return TicketAccessPolicy::isAdministrator($member);
     }
 
     /**
@@ -377,7 +392,7 @@ class Project extends DataObject
      */
     public function canEdit($member = null): bool
     {
-        return Permission::check(TicketPermission::ADMIN, 'any', $member);
+        return TicketAccessPolicy::isAdministrator($member);
     }
 
     /**
@@ -388,7 +403,7 @@ class Project extends DataObject
      */
     public function canDelete($member = null): bool
     {
-        return Permission::check(TicketPermission::ADMIN, 'any', $member);
+        return TicketAccessPolicy::isAdministrator($member);
     }
 
     /**
@@ -399,9 +414,6 @@ class Project extends DataObject
      */
     public function canView($member = null): bool
     {
-        return Permission::check([TicketPermission::ADMIN, TicketPermission::USER], 'any', $member);
+        return TicketAccessPolicy::canAccessProject($this, $member);
     }
 }
-
-
-

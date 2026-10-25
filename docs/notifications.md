@@ -89,7 +89,7 @@ Dieses Dokument beschreibt alle Benachrichtigungen, die das Ticketsystem versend
 - **Einstellung:** `NotifyOnOverdue`
 - **Betreff:** „Ticket überfällig: {ticket}"
 - **Typ:** Warnung
-- **Ort:** `TicketReminderService::checkOverdueTickets()`
+- **Ort:** `TicketReminderEligibility::isOverdue()` und `TicketReminderService::sendReason()`
 
 ### 9. Ticket noch offen (Startdatum überschritten)
 
@@ -97,7 +97,7 @@ Dieses Dokument beschreibt alle Benachrichtigungen, die das Ticketsystem versend
 - **Empfänger:** Assignee und Ticket-Autor.
 - **Einstellung:** `NotifyOnOverdue`
 - **Betreff:** „Ticket noch offen: {ticket}"
-- **Ort:** `TicketReminderService::checkStaleOpenTickets()`
+- **Ort:** `TicketReminderEligibility::isStaleOpen()` und `TicketReminderService::sendReason()`
 
 ### 10. SLA-Eskalation
 
@@ -106,7 +106,7 @@ Dieses Dokument beschreibt alle Benachrichtigungen, die das Ticketsystem versend
 - **Einstellung:** `NotifyOnSlaEscalation`
 - **Betreff:** „SLA-Eskalation: {ticket}"
 - **Typ:** Warnung
-- **Ort:** `TicketReminderService::checkSlaEscalation()`
+- **Ort:** `TicketReminderEligibility::isSlaEscalation()` und `TicketReminderService::sendReason()`
 
 ### 11. Inaktives Ticket
 
@@ -114,7 +114,7 @@ Dieses Dokument beschreibt alle Benachrichtigungen, die das Ticketsystem versend
 - **Empfänger:** Ticket-Autor.
 - **Einstellung:** `NotifyOnOverdue`
 - **Betreff:** „Ticket inaktiv: {ticket}"
-- **Ort:** `TicketReminderService::checkInactiveTickets()`
+- **Ort:** `TicketReminderEligibility::isInactive()` und `TicketReminderService::sendReason()`
 
 ### 12. Worklog-Erinnerung
 
@@ -122,7 +122,7 @@ Dieses Dokument beschreibt alle Benachrichtigungen, die das Ticketsystem versend
 - **Empfänger:** Der Assignee.
 - **Einstellung:** `NotifyOnWorklogReminder`
 - **Betreff:** „Erinnerung: Arbeitszeit protokollieren"
-- **Ort:** `TicketReminderService::checkWorklogReminders()`
+- **Ort:** `TicketReminderEligibility::isWorklogReminder()` und `TicketReminderService::checkWorklogDigests()`
 
 ---
 
@@ -160,3 +160,4 @@ Die folgenden Benachrichtigungen werden **nicht** sofort ausgelöst, sondern üb
 - Automatische Prioritätseskalation (keine Benachrichtigung, aber Prioritätsänderung wird geloggt)
 - Auto-Close nach X Tagen in „Erledigt" (keine Benachrichtigung, wird geloggt)
 
+Reminder werden pro Ticket, Empfänger, Grund und ununterbrochener Reminder-Phase erfasst. Der Standard-Cooldown beträgt 24 Stunden und ist über `ReminderCooldownHours` konfigurierbar. Endet ein Reminder-Grund und tritt später erneut auf, beginnt eine neue Phase; sie kann sofort eine neue Benachrichtigung auslösen. Ein eindeutig vor der Übergabe fehlgeschlagener Versand kann erneut versucht werden. Ist der Ausgang nach Beginn der Übergabe unklar, wird der Versandversuch für den Cooldown gesperrt und im Task-Ergebnis protokolliert.

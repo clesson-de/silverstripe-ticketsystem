@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Clesson\TicketSystem\Model;
 
 use Clesson\TicketSystem\Controller\TicketboardPageController;
+use Clesson\TicketSystem\Service\TicketAccessPolicy;
 use SilverStripe\CMS\Model\SiteTree;
 use SilverStripe\Forms\DropdownField;
 use SilverStripe\Forms\FieldList;
@@ -85,7 +86,7 @@ class TicketboardPage extends SiteTree
         $projectField = DropdownField::create(
             'ProjectID',
             $this->fieldLabel('Project'),
-            Project::get()->map('ID', 'Name')->toArray()
+            TicketAccessPolicy::accessibleProjects()->map('ID', 'Name')->toArray()
         );
         $projectField->setEmptyString(_t(__CLASS__ . '.SELECT_PROJECT', '-- All projects --'));
 
@@ -94,4 +95,3 @@ class TicketboardPage extends SiteTree
         return $fields;
     }
 }
-

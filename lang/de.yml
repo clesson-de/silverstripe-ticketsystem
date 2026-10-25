@@ -1,4 +1,28 @@
 de:
+  Clesson\TicketSystem\Service\TicketMcpAuthentication:
+    HTTPS_REQUIRED: 'HTTPS ist erforderlich.'
+    UNAVAILABLE: 'Der Ticket-MCP-Endpunkt ist nicht konfiguriert.'
+    UNAUTHORIZED: 'Ein gültiges Bearer-Token ist erforderlich.'
+    MEMBER_DENIED: 'Das konfigurierte Integrationsmitglied ist nicht berechtigt.'
+
+  Clesson\TicketSystem\Controller\TicketMcpController:
+    UNAVAILABLE: 'Der Ticket-MCP-Endpunkt ist nicht verfügbar.'
+
+  Clesson\TicketSystem\Service\TicketMcpService:
+    VALIDATION_FAILED: 'Die übermittelten Ticketdaten haben die Modellvalidierung nicht bestanden.'
+    INVALID_MEMBER: 'Das Integrationsmitglied muss ein gespeicherter Ticketbenutzer ohne globale Administrationsrechte sein.'
+    ACCESS_DENIED: 'Der angeforderte Datensatz ist nicht verfügbar oder diese Aktion ist nicht erlaubt.'
+    INVALID_INPUT: 'Die übergebenen Werkzeugparameter sind ungültig.'
+
+  Clesson\TicketSystem\Service\TicketMcpServer:
+    LIST_PROJECTS: 'Zugängliche Projekte seitenweise auflisten.'
+    LIST_TICKETS: 'Zugängliche Tickets seitenweise durchsuchen.'
+    GET_TICKET: 'Ein Ticket mit seitenweisen Kommentaren lesen, auch archivierte Tickets.'
+    CREATE_TICKET: 'Ein Ticket in einem zugänglichen Projekt erstellen.'
+    UPDATE_TICKET: 'Erlaubte Ticketfelder aktualisieren, ohne das Projekt zu wechseln.'
+    ADD_COMMENT: 'Einen Kommentar zu einem nicht archivierten Ticket hinzufügen.'
+    ASSIGN_TICKET: 'Ein Projektmitglied zuweisen oder die Zuweisung mit memberId 0 aufheben.'
+
   Clesson\TicketSystem\Common:
     ID: 'ID'
     CREATED: 'Erstellt'
@@ -24,6 +48,9 @@ de:
     NOTIFICATION_SERVICE: 'Benachrichtigungsdienst'
     INACTIVE_THRESHOLD_DAYS: 'Erinnerung bei inaktiven Tickets nach Tagen'
     INACTIVE_THRESHOLD_DAYS_DESCRIPTION: 'Auf 0 setzen, um die Erinnerung bei inaktiven Tickets zu deaktivieren.'
+    REMINDER_COOLDOWN_HOURS: 'Erinnerungsintervall (Stunden)'
+    REMINDER_COOLDOWN_DESCRIPTION: 'Mindestabstand zwischen Erinnerungen für dasselbe Ticket, denselben Empfänger, Grund und aktiven Erinnerungszeitraum.'
+    REMINDER_COOLDOWN_INVALID: 'Das Erinnerungsintervall muss mindestens eine Stunde betragen.'
     SELECT_NOTIFICATION_SERVICE: '-- Benachrichtigungsdienst wählen --'
     ACTIVITIES: 'Tätigkeiten'
     TAB_DASHBOARD: 'Dashboard'
@@ -83,6 +110,11 @@ de:
     PROGRESS: 'Fortschritt'
     ARCHIVED_AT: 'Archiviert am'
     SELECT_PROJECT: '-- Projekt auswählen --'
+    PROJECT_INVALID: 'Das ausgewählte Projekt existiert nicht.'
+    PROJECT_ACCESS_DENIED: 'Zum Erstellen oder Verschieben von Tickets müssen Sie Mitglied des ausgewählten Projekts sein.'
+    ASSIGNEE_PROJECT_ACCESS_DENIED: 'Der Bearbeiter muss Ticketzugriff auf das ausgewählte Projekt haben.'
+    PROJECT_CHANGE_ADMIN_ONLY: 'Nur Ticketsystem-Administratoren dürfen ein Ticketprojekt ändern.'
+    SOURCE_PROJECT_ACCESS_DENIED: 'Sie benötigen Zugriff auf das bisherige Ticketprojekt, um es zu bearbeiten.'
     SELECT_TYPE: '-- Typ auswählen --'
     CLOSE_NOT_ALLOWED: 'Nur der Ersteller, ein Projekt-Admin oder ein Projektleiter darf dieses Ticket schließen.'
     STATUS_CHANGE_NOT_ALLOWED: 'Der Status darf erst geändert werden, nachdem das Ticket gespeichert wurde.'
@@ -127,6 +159,7 @@ de:
     SOURCE_TICKET: 'Quellticket'
     TARGET_TICKET: 'Zielticket'
     SELECT_TICKET: '-- Ticket auswählen --'
+    TICKET_ACCESS_DENIED: 'Zum Erstellen oder Bearbeiten einer Verknüpfung müssen Sie auf beide Tickets zugreifen können.'
 
   Clesson\TicketSystem\Model\TicketComment:
     SINGULARNAME: 'Kommentar'
@@ -137,6 +170,7 @@ de:
     REPLIES: 'Antworten'
     REPLIES_COUNT: 'Antworten'
     TICKET: 'Ticket'
+    TICKET_ACCESS_DENIED: 'Sie haben keinen Zugriff auf das ausgewählte Ticket.'
     TAB_REPLIES: 'Antworten'
     UNKNOWN_AUTHOR: 'Unbekannt'
 
@@ -173,6 +207,30 @@ de:
     TICKET: 'Ticket'
     OVER_BUDGET_SUBJECT: 'Zeitbudget überschritten: {ticket}'
     OVER_BUDGET_BODY: 'Das Ticket {ticket} „{summary}" hat die geschätzte Zeit überschritten. Geschätzt: {estimate}, protokolliert: {logged}.'
+
+  Clesson\TicketSystem\Extension\TicketAttachmentExtension:
+    TICKET_PROTECTED: 'Schutz des Ticketanhangs'
+
+  Clesson\TicketSystem\Model\TicketReminderState:
+    REASON: 'Erinnerungsgrund'
+    EPISODE: 'Erinnerungszeitraum'
+    ACTIVE: 'Aktiv'
+    TICKET: 'Ticket'
+    INVALID_STATE: 'Der Erinnerungsstatus benötigt ein Ticket, einen bekannten Grund und einen Zeitraum.'
+
+  Clesson\TicketSystem\Model\TicketReminderDelivery:
+    REASON: 'Erinnerungsgrund'
+    EPISODE: 'Erinnerungszeitraum'
+    STATUS: 'Zustellungsstatus'
+    CLAIMTOKEN: 'Reservierungstoken'
+    DIAGNOSTIC: 'Diagnose'
+    ATTEMPTCOUNT: 'Versuche'
+    CLAIMEDAT: 'Reserviert am'
+    SENTAT: 'Letzte bestätigte Übergabe'
+    NEXTELIGIBLEAT: 'Nächster möglicher Versand'
+    TICKET: 'Ticket'
+    MEMBER: 'Empfänger'
+    INVALID_DELIVERY: 'Die Erinnerung benötigt einen vollständigen Datensatz und einen bekannten Status.'
 
   Clesson\TicketSystem\Model\Activity:
     SINGULARNAME: 'Tätigkeit'
@@ -276,5 +334,3 @@ de:
     PROJECT: 'Projekt'
     SELECT_PROJECT: '-- Alle Projekte --'
     ALL_PROJECTS_SUMMARY: 'Alle Projekte'
-
-

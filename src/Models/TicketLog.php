@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace Clesson\TicketSystem\Model;
 
-use Clesson\TicketSystem\Constant\TicketPermission;
+use Clesson\TicketSystem\Service\TicketAccessPolicy;
 use SilverStripe\Forms\FieldList;
 use SilverStripe\Forms\ReadonlyField;
 use SilverStripe\ORM\DataObject;
 use SilverStripe\Security\Member;
-use SilverStripe\Security\Permission;
 use SilverStripe\Security\Security;
 
 /**
@@ -94,6 +93,14 @@ class TicketLog extends DataObject
         }
 
         $data = $this->getDecodedData();
+        if ($key === 'LINK_ADDED') {
+            $target = !empty($data['targetTicketID'])
+                ? Ticket::get()->byID((int) $data['targetTicketID'])
+                : Ticket::get()->filter('TicketNumber', (string) ($data['ticket'] ?? ''))->first();
+            if (!$target || !TicketAccessPolicy::canAccessTicket($target)) {
+                return '';
+            }
+        }
 
         return _t(__CLASS__ . '.' . $key, $key, $data);
     }
@@ -112,7 +119,7 @@ class TicketLog extends DataObject
     /**
      * Decodes the JSON message data into an associative array.
      *
-     * @return array<string, string>
+     * @return array<string, string|int>
      */
     public function getDecodedData(): array
     {
@@ -202,7 +209,7 @@ class TicketLog extends DataObject
      */
     public function canCreate($member = null, $context = []): bool
     {
-        return Permission::check(TicketPermission::ADMIN, 'any', $member);
+        return TicketAccessPolicy::isAdministrator($member);
     }
 
     /**
@@ -224,7 +231,8 @@ class TicketLog extends DataObject
      */
     public function canDelete($member = null): bool
     {
-        return Permission::check(TicketPermission::ADMIN, 'any', $member);
+        return TicketAccessPolicy::isAdministrator($member)
+            && TicketAccessPolicy::canAccessTicket($this->Ticket(), $member);
     }
 
     /**
@@ -235,7 +243,7 @@ class TicketLog extends DataObject
      */
     public function canView($member = null): bool
     {
-        return Permission::check([TicketPermission::ADMIN, TicketPermission::USER], 'any', $member);
+        $ticket = $this->Ticket();
+        return $ticket && $ticket->exists() && TicketAccessPolicy::canAccessTicket($ticket, $member);
     }
 }
-

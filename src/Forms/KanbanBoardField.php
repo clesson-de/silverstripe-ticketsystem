@@ -6,6 +6,7 @@ namespace Clesson\TicketSystem\Form;
 
 use Clesson\TicketSystem\Constant\TicketStatus;
 use Clesson\TicketSystem\Model\Ticket;
+use Clesson\TicketSystem\Service\TicketAccessPolicy;
 use SilverStripe\Control\HTTPRequest;
 use SilverStripe\Control\HTTPResponse;
 use SilverStripe\Forms\FormField;
@@ -225,7 +226,7 @@ class KanbanBoardField extends FormField
             return $response;
         }
 
-        $ticket = Ticket::get()->byID($ticketID);
+        $ticket = TicketAccessPolicy::accessibleTickets()->byID($ticketID);
 
         if ($ticket === null) {
             $response->setStatusCode(404);
@@ -313,6 +314,5 @@ class KanbanBoardField extends FormField
     }
 
 }
-
 
 

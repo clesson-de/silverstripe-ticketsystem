@@ -6,3 +6,6 @@ SilverStripe\Security\Member:
   extensions:
     - Clesson\TicketSystem\Extension\MemberProjectSettingsExtension
 
+SilverStripe\Assets\File:
+  extensions:
+    - Clesson\TicketSystem\Extension\TicketAttachmentExtension

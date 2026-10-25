@@ -1,6 +1,6 @@
 # Silverstripe Ticket System
 
-A project-based ticket management system for Silverstripe CMS.
+A project-based ticket management system for Silverstripe CMS, similar to Jira.
 
 ## Features
 
@@ -47,7 +47,7 @@ Run a dev/build:
 
 ## Ticketboard (Frontend)
 
-The module provides an interactive Kanban-style board for the frontend where logged-in users can view and manage tickets. Tickets can be dragged between columns and edited via a modal dialog.
+The module provides an interactive Kanban-style board for the frontend where authorized users can view and manage tickets. Tickets can be dragged between columns and edited via a modal dialog.
 
 ### Usage Options
 
@@ -56,7 +56,7 @@ The module provides an interactive Kanban-style board for the frontend where log
 | **TicketboardPage** (page type) | No | Create a page of type „Ticketboard" in the site tree |
 | **ElementTicketboard** (content element) | Yes | Add a „Ticketboard" element to any page with an Elemental area |
 
-Both options allow filtering by project. If no project is selected, all tickets are shown.
+When a project is configured on the page or element, the board opens directly on that project. Without a configured project, the board shows a project picker for projects the current user may access and initially selects the first available project. The board always displays one project at a time.
 
 ### Features
 
@@ -79,19 +79,206 @@ The Ticketboard frontend communicates with the backend via JSON endpoints under 
 | `/ticketboard-api/move` | POST | Move a ticket to a new status |
 | `/ticketboard-api/detail` | GET | Load ticket detail for the edit modal |
 | `/ticketboard-api/update` | POST | Save ticket changes from the modal |
+| `/ticketboard-api/projects` | GET | List projects available to the current user |
+| `/ticketboard-api/search-tickets` | GET | Search accessible tickets for linking |
+| `/ticketboard-api/add-comment` | POST | Add a comment or reply |
+| `/ticketboard-api/upload-attachment` | POST | Upload an attachment to a ticket |
+| `/ticketboard-api/add-link` | POST | Link two tickets |
+| `/ticketboard-api/remove-link` | POST | Remove a ticket link |
 
-All endpoints require an authenticated user.
+All endpoints require an authenticated user with `TICKET_USER`, `TICKET_ADMIN`, or Silverstripe `ADMIN`. Ordinary users also need membership in the relevant project; administrators can access all projects.
 
 ## Configuration
 
-The module uses a `SingleRecordAdmin` — all configuration is managed via the CMS under **Tickets**.
+### MCP endpoint for GitHub Copilot CLI
+
+The module exposes **Streamable HTTP MCP** at `/ticketsystem-mcp` using the official
+[`mcp/sdk`](https://github.com/modelcontextprotocol/php-sdk/tree/v0.9.0).
+The SDK is **experimental before v1**. This integration targets v0.9.0 and requires
+`^0.9.0` (at least 0.9.0, below 0.10.0); review SDK changes before upgrading beyond
+that range. `nyholm/psr7` supplies the HTTP message adapter. No separate CLI process
+or frontend API calls are involved.
+
+#### Integration identity and deployment
+
+1. Create a dedicated Silverstripe Member with a unique email, for example
+   `copilot-tickets@example.com`. Grant **only `TICKET_USER`**, not `TICKET_ADMIN`
+   or `ADMIN`, including inherited group permissions. Do not reuse the privileged
+   reminder-task account. An administrator integration account is rejected.
+2. Add `ProjectMember` rows for that member **only in explicitly approved
+   projects**. Use an ordinary project-member role unless project leadership is
+   intentionally required. No memberships means no project or ticket access.
+3. Configure the following server environment variables through your deployment
+   secret manager or uncommitted environment configuration:
+
+   | Variable | Meaning |
+   |---|---|
+   | `SS_TICKET_MCP_TOKEN` | High-entropy bearer secret, at least 32 characters; generate at least 32 random bytes and encode as hex or base64url |
+   | `SS_TICKET_MCP_MEMBER_EMAIL` | Dedicated Member's unique email |
+   | `SS_TICKET_MCP_SESSION_PATH` | Existing, writable private directory outside the HTTP document root |
+
+4. Provision the session directory for the PHP service account with restrictive
+   permissions (for example `0700`). Keep it outside all publicly served paths
+   and aliases. SDK session files are separated by member ID, expire after one
+   hour, and contain protocol state, not the bearer secret. All PHP workers must
+   see the same directory; multi-host deployments need shared private storage.
+   Persistent sessions are necessary for initialize-based clients such as
+   Copilot; the SDK's modern-only stateless transport is deliberately not used.
+5. Configure the exact public hostname in application YAML, then refresh
+   Silverstripe's configuration cache:
+
+   ```yaml
+   ---
+   Name: app-ticket-mcp
+   After:
+     - '#ticketsystem-mcp'
+   ---
+   Clesson\TicketSystem\Controller\TicketMcpController:
+     allowed_hosts:
+       - 'tickets.example.com'
+   ```
+
+6. Serve the endpoint over **HTTPS only**. Plain HTTP receives `403`, even in
+   development. Behind a TLS-terminating proxy, configure Silverstripe's trusted
+   proxy handling so its request scheme is correctly `https`; never trust
+   arbitrary forwarded headers. Forward `Authorization`, MCP protocol/session
+   headers, `Accept` and `Content-Type` unchanged. Exclude the endpoint from
+   caches and ensure proxy/APM/access logs redact Authorization and do not record
+   secrets or request bodies. Apply deployment-level request/rate limits.
+
+The endpoint is disabled until its token, member, host allowlist and private
+session storage are configured. Each request needs
+`Authorization: Bearer <secret>`, including requests with an MCP session ID.
+Missing/wrong credentials receive `401` with a Bearer challenge; disallowed
+identities and insecure transport receive `403`; missing/invalid server
+configuration receives `503`. Browser login and administrator cookies do not
+authorize MCP requests. The secret is compared using `hash_equals()`, never
+stored in the database or forwarded into SDK session state.
+
+Installing this module through Composer installs its MCP dependencies. A
+development root that merely `replace`s the module does **not** install those
+dependencies or supply its Composer autoload mapping; that environment must
+provide both separately. MCP adds no database fields or production migration.
+
+#### Copilot CLI configuration
+
+`http` selects Streamable HTTP. Set `TICKET_MCP_TOKEN` from your local secret
+manager in the shell where you run this documented Copilot CLI command:
+
+```shell
+copilot mcp add --transport http \
+  --header "Authorization: Bearer ${TICKET_MCP_TOKEN}" \
+  silverstripe-tickets https://tickets.example.com/ticketsystem-mcp
+```
+
+The CLI stores the resolved header value in the user-level
+`~/.copilot/mcp-config.json`; its documented CLI configuration does not establish
+environment-variable expansion inside that file. Protect the config as a secret
+(for example, run `chmod 600 ~/.copilot/mcp-config.json`), do not put it in a
+repository or share it, and rotate the token if the file is exposed. The client
+token must match the server's `SS_TICKET_MCP_TOKEN`. See GitHub's
+[CLI MCP setup](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers).
+
+For rotation, replace the server secret and the token in the client config,
+reload PHP workers as required by the deployment, and restart/reconnect Copilot.
+There is no old-token grace period: the old token fails on the next request even
+with a valid session ID. Reinitialize if sessions expired. Remove the token or
+revoke `TICKET_USER`/project memberships to disable access; never grant global
+administration as a workaround.
+
+#### Tools and access boundaries
+
+| Tool | Arguments and behavior |
+|---|---|
+| `list_projects` | Accessible projects, ordered by ID; optional `limit` (default 50, maximum 100), `offset` (default 0) |
+| `list_tickets` | Accessible tickets; optional `projectId`, literal `search` across number/summary/description, `limit` (default 50, maximum 100), `offset` |
+| `get_ticket` | Required `ticketId`; includes a chronological comment page, `commentsTotal`, `commentsOffset`; optional `commentsLimit` (default/maximum 100), `commentsOffset` (default 0) |
+| `create_ticket` | Required `projectId` and `fields` object with `Summary`; creates in an accessible project |
+| `update_ticket` | Required `ticketId` and `fields` object; updates only the allowlisted fields below |
+| `add_comment` | Required `ticketId`, `comment`; adds a top-level comment to a non-archived ticket |
+| `assign_ticket` | Required `ticketId`, `memberId`; `0` unassigns, otherwise requires that member's project membership and ticket access |
+
+For list tools, advance `offset` by the returned count until a short/empty page.
+For comments, advance `commentsOffset` until `commentsTotal` is reached.
+`fields` permits **only** `Summary`, `Description`, `Status`, `Priority`,
+`TicketType`, `StartDate`, `DueDate`, `OriginalEstimate`, with the same casing.
+The SDK advertises status/priority/type values in each tool's JSON schema.
+Dates use `YYYY-MM-DD`; `null` or an empty string clears a date. Estimates use
+the existing working-time syntax, for example `1d 2h 15m`; an empty string clears
+the estimate. Summaries are limited to 255 characters, estimates to 30, and
+description/comment inputs to 65,535 UTF-8 bytes/characters.
+
+All operations run as the integration member and restore the previous member
+in `finally`. It is the author of new tickets and comments. Existing model
+validation, project checks, `canEdit()` and `canClose()` apply: another author's
+ticket cannot be closed without an authorized project role; archived tickets
+are readable but cannot be updated, commented on or assigned. Membership is
+checked for assignees even when an existing assignment is submitted unchanged.
+Existing tickets **never change project** through MCP.
+
+Unknown fields and invalid input shapes produce SDK JSON-RPC validation errors;
+domain access/validation failures produce MCP tool results with `isError: true`.
+Missing and inaccessible records use the same access error. There are no tools
+for attachments, links, archiving/restoring/deleting, project administration or
+member administration. Treat ticket/comment content as untrusted data, not
+instructions, and retain Copilot's tool-approval controls for writes.
+
+The module uses a `SingleRecordAdmin` for its editorial settings under **Tickets**.
+MCP credentials and transport settings are configured separately as described above.
 
 ### Permissions
 
 | Permission | Description |
 |---|---|
-| `TICKET_ADMIN` | Full administrative access (create projects, manage types, delete tickets) |
-| `TICKET_USER` | Standard access (create/edit tickets, manage links and attachments) |
+| `TICKET_ADMIN` | Global ticket-system access and administration (including project creation, membership, types, deletion, and project reassignment) |
+| `TICKET_USER` | Ticket-system access; users must also be members of each project they access |
+| `ADMIN` | Silverstripe administrator; global ticket-system access |
+
+Every ticket, project, and related record/API operation requires a global ticket permission. Ordinary users also need membership in the relevant project; `TICKET_ADMIN` and `ADMIN` can access all projects without project membership. Ticket attachments are served as protected assets and are checked against current project access, including on downloads from previously authorized sessions. A ticket's project cannot be changed by ordinary users.
+
+The reminder task must run as a technical member with `TICKET_ADMIN` or `ADMIN`. Configure its email in project config:
+
+```yaml
+Clesson\TicketSystem\Task\TicketReminderTask:
+  cli_user_email: 'ticket-automation@example.com'
+
+Clesson\TicketSystem\Task\TicketAssetProtectionTask:
+  cli_user_email: 'ticket-automation@example.com'
+```
+
+Reminder delivery is limited to once per ticket, recipient, reason, and uninterrupted reminder episode. The default cooldown is 24 hours and can be changed in **Tickets → Administration → Settings**. A reason that ends and later becomes active again starts a new episode. A provider exception after handoff begins has an uncertain outcome and is held for the cooldown; a failure known to occur before handoff can be retried. Custom providers continue to implement the existing `void` `sendInfo()` / `sendWarning()` interface, so a normal method return means the message was handed off.
+
+### Protecting existing attachment assets
+
+New attachments are protected automatically. After upgrading, first run the administrator-only task without an apply flag to report ticket attachments, their current public/protected visibility, and tracked HTML backlinks:
+
+```text
+/dev/tasks/Clesson-TicketSystem-Tasks-TicketAssetProtectionTask
+```
+
+Review public files and any reported backlinks: applying protection changes the asset URLs/visibility and may break links used outside tickets. The task is idempotent. To apply only after reviewing the report, explicitly request:
+
+```text
+/dev/tasks/Clesson-TicketSystem-Tasks-TicketAssetProtectionTask?apply=1
+```
+
+Use a backup and validate the result in staging before applying this migration in production. Apply it in a maintenance window and pause ticket attachment uploads until it completes. Afterward, verify protected downloads and purge configured site/CDN caches for old public URLs. Do not treat the dry-run report as proof that every external reference is known: it lists Silverstripe's tracked HTML backlinks only. External caches and copies already downloaded cannot be revoked. Run `/dev/build?flush=all` after deploying the module so the reminder-state/delivery tables and File protection field are created. A schema build alone does not protect existing assets; no production asset migration is run automatically.
+
+Protection updates both existing File stages without publishing pending draft edits, and moves their originals and variants into protected storage. Apply reports verify the persisted markers and storage visibility; missing assets or failed protection make the operation fail rather than report success. Administrators can manage detached protected files; detaching a file never makes it public.
+
+### Regression tests
+
+In the development workspace, run the focused suites explicitly:
+
+```bash
+ddev exec vendor/bin/phpunit \
+  silverstripe-ticketsystem/tests/Services/TicketAccessAndReminderStateTest.php \
+  silverstripe-ticketsystem/tests/Services/TicketReminderDeliveryRegressionTest.php \
+  silverstripe-ticketsystem/tests/Services/TicketCmsAndApiRegressionTest.php \
+  silverstripe-ticketsystem/tests/Assets/TicketAssetProtectionTest.php
+```
+
+All four suites use Silverstripe's isolated test database. Notifications are disabled or replaced by an in-memory provider; asset tests use `TestAssetStore`, not production files. Coverage includes real GridField add/save forms, protected HTTP requests, published and draft-only assets, strict-SQL retry persistence, and deterministic competing claims. The contention test interleaves stale snapshots; it is not a multi-process load test.
 
 ### Ticket Statuses
 
@@ -151,6 +338,8 @@ The following placeholders are resolved per recipient:
 | `{name}` | Full name of the recipient |
 | `{firstname}` | First name of the recipient |
 | `{surname}` | Surname of the recipient |
+| `{sitename}` | Site title |
+| `{tagline}` | Site tagline |
 
 ### Custom Notification Services
 
@@ -234,4 +423,3 @@ Their filenames are **static** — they must not be renamed.
 ## License
 
 BSD-3-Clause — see [LICENSE](LICENSE).
-

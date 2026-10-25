@@ -5,6 +5,9 @@ Name: ticketsystem-config
 Clesson\TicketSystem\Task\TicketReminderTask:
   cli_user_email: null
 
+Clesson\TicketSystem\Task\TicketAssetProtectionTask:
+  cli_user_email: null
+
 ---
 Name: ticketsystem-themes
 After:
@@ -13,3 +16,7 @@ After:
 SilverStripe\View\SSViewer:
   themes:
     - 'clesson-de/silverstripe-ticketsystem:'
+
+SilverStripe\Core\Injector\Injector:
+  SilverStripe\Assets\Storage\ProtectedFileController:
+    class: Clesson\TicketSystem\Controller\TicketProtectedFileController

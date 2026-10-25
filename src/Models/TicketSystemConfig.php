@@ -13,6 +13,8 @@ use Clesson\TicketSystem\Form\GridFieldConfig_TicketsInConfig;
 use Clesson\TicketSystem\Helper\NotificationServiceRegistry;
 use Clesson\TicketSystem\Model\Activity;
 use Clesson\TicketSystem\Panel\RecentTicketsPanel;
+use Clesson\TicketSystem\Service\TicketAccessPolicy;
+use Clesson\TicketSystem\Service\TicketReminderStateService;
 use SilverStripe\Forms\DropdownField;
 use SilverStripe\Forms\FieldList;
 use SilverStripe\Forms\GridField\GridField;
@@ -20,8 +22,8 @@ use SilverStripe\Forms\NumericField;
 use SilverStripe\ORM\DataObject;
 use SilverStripe\ORM\DB;
 use SilverStripe\ORM\HasManyList;
-use SilverStripe\Security\Permission;
 use SilverStripe\Security\PermissionProvider;
+use SilverStripe\Core\Validation\ValidationResult;
 
 /**
  * Singleton configuration record for the ticket system.
@@ -31,6 +33,7 @@ use SilverStripe\Security\PermissionProvider;
  * @property string $Title
  * @property string $NotificationService
  * @property int $InactiveThresholdDays
+ * @property int $ReminderCooldownHours
  *
  * @method HasManyList|Project[] Projects()
  *
@@ -66,6 +69,7 @@ class TicketSystemConfig extends DataObject implements PermissionProvider
         'Title'                => 'Varchar(100)',
         'NotificationService'  => 'Varchar(255)',
         'InactiveThresholdDays' => 'Int',
+        'ReminderCooldownHours' => 'Int',
     ];
 
     /**
@@ -83,6 +87,41 @@ class TicketSystemConfig extends DataObject implements PermissionProvider
         parent::populateDefaults();
         $this->Title = 'Ticket System';
         $this->InactiveThresholdDays = 14;
+        $this->ReminderCooldownHours = 24;
+    }
+
+    /**
+     * Reconciles inactive ticket episodes when the configured threshold changes.
+     */
+    protected function onAfterWrite(): void
+    {
+        parent::onAfterWrite();
+        if ($this->isChanged('InactiveThresholdDays')) {
+            $stateService = new TicketReminderStateService();
+            foreach (Ticket::get()->filter('ArchivedAt', null) as $ticket) {
+                $stateService->syncTicket($ticket);
+            }
+        }
+    }
+
+    /**
+     * Validates the configured cooldown when it has been explicitly supplied.
+     *
+     * @return ValidationResult
+     */
+    public function validate(): ValidationResult
+    {
+        $result = parent::validate();
+        if (
+            (int) $this->ReminderCooldownHours < 1
+            && (!$this->isInDB() || $this->isChanged('ReminderCooldownHours'))
+        ) {
+            $result->addError(_t(
+                __CLASS__ . '.REMINDER_COOLDOWN_INVALID',
+                'Reminder cooldown must be at least one hour.'
+            ));
+        }
+        return $result;
     }
 
     /**
@@ -127,6 +166,7 @@ class TicketSystemConfig extends DataObject implements PermissionProvider
         $labels['Title']                = _t(__CLASS__ . '.TITLE', 'Title');
         $labels['NotificationService']  = _t(__CLASS__ . '.NOTIFICATION_SERVICE', 'Notification service');
         $labels['InactiveThresholdDays'] = _t(__CLASS__ . '.INACTIVE_THRESHOLD_DAYS', 'Inactive ticket reminder after days');
+        $labels['ReminderCooldownHours'] = _t(__CLASS__ . '.REMINDER_COOLDOWN_HOURS', 'Reminder cooldown (hours)');
         $labels['Projects']             = _t(__CLASS__ . '.PROJECTS', 'Projects');
         $labels['TicketTypes'] = _t(__CLASS__ . '.TICKET_TYPES', 'Ticket types');
         $labels['ID']          = _t('Clesson\TicketSystem\Common.ID', 'ID');
@@ -142,7 +182,7 @@ class TicketSystemConfig extends DataObject implements PermissionProvider
     {
         $fields = parent::getCMSFields();
 
-        $fields->removeByName(['Title', 'NotificationService', 'InactiveThresholdDays', 'Projects']);
+        $fields->removeByName(['Title', 'NotificationService', 'InactiveThresholdDays', 'ReminderCooldownHours', 'Projects']);
 
         $this->addDashboardTab($fields);
         $this->addTicketsTab($fields);
@@ -189,7 +229,7 @@ class TicketSystemConfig extends DataObject implements PermissionProvider
         $ticketsField = GridField::create(
             'AllTickets',
             '',
-            Ticket::get()->filter('ArchivedAt', null),
+            TicketAccessPolicy::accessibleTickets()->filter('ArchivedAt', null),
             GridFieldConfig_TicketsInConfig::create()
         );
         $ticketsField->setModelClass(Ticket::class);
@@ -212,12 +252,13 @@ class TicketSystemConfig extends DataObject implements PermissionProvider
         $projectsField = GridField::create(
             'Projects',
             '',
-            $this->Projects(),
+            TicketAccessPolicy::accessibleProjects(),
             GridFieldConfig_ProjectsInConfig::create()
         );
 
         $fields->addFieldToTab(
-            'Root.' . _t(__CLASS__ . '.TAB_PROJECTS', 'Projects'),
+            'Root.' . _t(__CLASS__ . '.TAB_ADMINISTRATION', 'Administration')
+                . '.' . _t(__CLASS__ . '.TAB_PROJECTS', 'Projects'),
             $projectsField
         );
     }
@@ -243,6 +284,12 @@ class TicketSystemConfig extends DataObject implements PermissionProvider
             $this->fieldLabel('InactiveThresholdDays')
         )->setDescription(_t(__CLASS__ . '.INACTIVE_THRESHOLD_DAYS_DESCRIPTION', 'Set to 0 to disable inactive ticket reminders.'));
 
+        /** @var NumericField $reminderCooldownHoursField */
+        $reminderCooldownHoursField = NumericField::create(
+            'ReminderCooldownHours',
+            $this->fieldLabel('ReminderCooldownHours')
+        )->setDescription(_t(__CLASS__ . '.REMINDER_COOLDOWN_DESCRIPTION', 'Minimum hours between reminders for the same ticket, recipient, reason, and active episode.'));
+
         /** @var GridField $activitiesField */
         $activitiesField = GridField::create(
             'Activities',
@@ -262,6 +309,10 @@ class TicketSystemConfig extends DataObject implements PermissionProvider
             'Root.' . $adminTab . '.' . _t(__CLASS__ . '.TAB_SETTINGS', 'Settings'),
             $inactiveThresholdDaysField
         );
+        $fields->addFieldToTab(
+            'Root.' . $adminTab . '.' . _t(__CLASS__ . '.TAB_SETTINGS', 'Settings'),
+            $reminderCooldownHoursField
+        );
 
 
         $fields->addFieldToTab(
@@ -278,7 +329,7 @@ class TicketSystemConfig extends DataObject implements PermissionProvider
      */
     private function addArchiveTab(FieldList $fields): void
     {
-        if (!Permission::check(TicketPermission::ADMIN)) {
+        if (!TicketAccessPolicy::isAdministrator()) {
             return;
         }
 
@@ -337,7 +388,7 @@ class TicketSystemConfig extends DataObject implements PermissionProvider
      */
     public function canEdit($member = null): bool
     {
-        return Permission::check(TicketPermission::ADMIN, 'any', $member);
+        return TicketAccessPolicy::isAdministrator($member);
     }
 
     /**
@@ -348,7 +399,7 @@ class TicketSystemConfig extends DataObject implements PermissionProvider
      */
     public function canView($member = null): bool
     {
-        return Permission::check([TicketPermission::ADMIN, TicketPermission::USER], 'any', $member);
+        return TicketAccessPolicy::hasTicketPermission($member);
     }
 
     /**
@@ -359,14 +410,9 @@ class TicketSystemConfig extends DataObject implements PermissionProvider
      */
     public function canCreate($member = null, $context = []): bool
     {
-        return Permission::check(TicketPermission::ADMIN, 'any', $member);
+        return TicketAccessPolicy::isAdministrator($member);
     }
 }
-
-
-
-
-
 
 
 

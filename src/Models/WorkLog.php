@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace Clesson\TicketSystem\Model;
 
 use Clesson\TicketSystem\Constant\ProjectRole;
-use Clesson\TicketSystem\Constant\TicketPermission;
+use Clesson\TicketSystem\Service\TicketAccessPolicy;
 use Clesson\TicketSystem\Helper\TimeEstimateHelper;
 use Clesson\TicketSystem\Service\NotificationFacade;
+use Clesson\TicketSystem\Service\TicketReminderStateService;
 use SilverStripe\Core\Validation\ValidationResult;
 use SilverStripe\Forms\DropdownField;
 use SilverStripe\Forms\FieldList;
@@ -15,7 +16,6 @@ use SilverStripe\Forms\ReadonlyField;
 use SilverStripe\Forms\TextField;
 use SilverStripe\ORM\DataObject;
 use SilverStripe\Security\Member;
-use SilverStripe\Security\Permission;
 use SilverStripe\Security\Security;
 
 /**
@@ -157,6 +157,14 @@ class WorkLog extends DataObject
     {
         $result = parent::validate();
 
+        $ticket = $this->Ticket();
+        if (!$ticket || !$ticket->exists() || $ticket->isArchived() || !TicketAccessPolicy::canAccessTicket($ticket)) {
+            $result->addError(_t(
+                TicketComment::class . '.TICKET_ACCESS_DENIED',
+                'You do not have access to the selected ticket.'
+            ));
+        }
+
         if (!$this->TimeSpent) {
             $result->addError(_t(
                 'SilverStripe\Forms\Form.FIELDISREQUIRED',
@@ -209,6 +217,7 @@ class WorkLog extends DataObject
         $ticket = $this->Ticket();
 
         if ($ticket && $ticket->exists()) {
+            (new TicketReminderStateService())->syncTicket($ticket);
             $timeFormatted = TimeEstimateHelper::formatFromMinutes((int) $this->TimeSpentMinutes);
             TicketLog::log($ticket, 'WORK_LOGGED', [
                 'time' => $timeFormatted,
@@ -218,6 +227,18 @@ class WorkLog extends DataObject
         }
 
         $this->notifyIfOverBudget();
+    }
+
+    /**
+     * Re-evaluates worklog reminder episodes after a log is removed.
+     */
+    protected function onAfterDelete(): void
+    {
+        parent::onAfterDelete();
+        $ticket = $this->Ticket();
+        if ($ticket && $ticket->exists()) {
+            (new TicketReminderStateService())->syncTicket($ticket);
+        }
     }
 
     /**
@@ -250,7 +271,7 @@ class WorkLog extends DataObject
         $summary = $ticket->Summary;
         $timeFormatted = TimeEstimateHelper::formatFromMinutes((int) $this->TimeSpentMinutes);
 
-        NotificationFacade::create()->sendLocalizedInfo($recipients, function (Member $recipient) use ($ticketNumber, $summary, $timeFormatted): array {
+        NotificationFacade::create()->sendTicketLocalizedInfo($ticket, $recipients, 'NotifyOnWorkLog', function (Member $recipient) use ($ticketNumber, $summary, $timeFormatted): array {
             $subject = _t(
                 Ticket::class . '.WORK_LOG_NOTIFICATION_SUBJECT',
                 'Work logged on {ticket}',
@@ -333,7 +354,7 @@ class WorkLog extends DataObject
         $estimateFormatted = TimeEstimateHelper::formatFromMinutes($estimateMinutes);
         $loggedFormatted = TimeEstimateHelper::formatFromMinutes($totalLogged);
 
-        NotificationFacade::create()->sendLocalizedWarning($recipients, function (Member $recipient) use ($ticketNumber, $summary, $estimateFormatted, $loggedFormatted): array {
+        NotificationFacade::create()->sendTicketLocalizedWarning($ticket, $recipients, null, function (Member $recipient) use ($ticketNumber, $summary, $estimateFormatted, $loggedFormatted): array {
             $subject = _t(
                 WorkLog::class . '.OVER_BUDGET_SUBJECT',
                 'Time budget exceeded: {ticket}',
@@ -435,14 +456,11 @@ class WorkLog extends DataObject
      */
     public function canCreate($member = null, $context = []): bool
     {
-        if ($this->TicketID) {
-            $ticket = $this->Ticket();
-            if ($ticket && $ticket->isArchived()) {
-                return false;
-            }
-        }
+        $ticket = $context['Parent'] ?? $this->Ticket();
 
-        return Permission::check([TicketPermission::ADMIN, TicketPermission::USER], 'any', $member);
+        return $ticket instanceof Ticket && $ticket->exists()
+            && !$ticket->isArchived()
+            && TicketAccessPolicy::canAccessTicket($ticket, $member);
     }
 
     /**
@@ -453,11 +471,19 @@ class WorkLog extends DataObject
      */
     public function canEdit($member = null): bool
     {
-        if (Permission::check(TicketPermission::ADMIN, 'any', $member)) {
-            return true;
+        if (!$this->isInDB()) {
+            return $this->canCreate($member);
         }
 
         $currentUser = $member ?: Security::getCurrentUser();
+        $ticket = $this->Ticket();
+        if (!$ticket || !$ticket->exists() || !TicketAccessPolicy::canAccessTicket($ticket, $currentUser)) {
+            return false;
+        }
+
+        if (TicketAccessPolicy::isAdministrator($currentUser)) {
+            return true;
+        }
 
         return $currentUser && $currentUser->ID === $this->AuthorID;
     }
@@ -470,7 +496,8 @@ class WorkLog extends DataObject
      */
     public function canDelete($member = null): bool
     {
-        return Permission::check(TicketPermission::ADMIN, 'any', $member);
+        return TicketAccessPolicy::isAdministrator($member)
+            && TicketAccessPolicy::canAccessTicket($this->Ticket(), $member);
     }
 
     /**
@@ -481,7 +508,11 @@ class WorkLog extends DataObject
      */
     public function canView($member = null): bool
     {
-        return Permission::check([TicketPermission::ADMIN, TicketPermission::USER], 'any', $member);
+        if (!$this->isInDB()) {
+            return $this->canCreate($member);
+        }
+
+        $ticket = $this->Ticket();
+        return $ticket && $ticket->exists() && TicketAccessPolicy::canAccessTicket($ticket, $member);
     }
 }
-

@@ -674,35 +674,149 @@
 	};
 
 	/**
-	 * Displays linked tickets (read-only list).
+	 * Displays linked tickets and lets the user add/remove links via autocomplete.
 	 */
-	const LinkSection = ({ links }) => {
+	const LinkSection = ({ links, linkTypes, ticketId, apiUrl, onUpdated, }) => {
+	    var _a, _b;
+	    const [query, setQuery] = reactExports.useState('');
+	    const [suggestions, setSuggestions] = reactExports.useState([]);
+	    const [searching, setSearching] = reactExports.useState(false);
+	    const [showSuggestions, setShowSuggestions] = reactExports.useState(false);
+	    const [linkType, setLinkType] = reactExports.useState((_b = (_a = linkTypes[0]) === null || _a === void 0 ? void 0 : _a.value) !== null && _b !== void 0 ? _b : 'relates_to');
+	    const wrapperRef = reactExports.useRef(null);
+	    const debounceRef = reactExports.useRef(null);
+	    reactExports.useEffect(() => {
+	        if (linkTypes.length > 0 && !linkTypes.find((t) => t.value === linkType)) {
+	            setLinkType(linkTypes[0].value);
+	        }
+	    }, [linkTypes, linkType]);
+	    // Debounced fetch of suggestions
+	    reactExports.useEffect(() => {
+	        if (debounceRef.current !== null) {
+	            window.clearTimeout(debounceRef.current);
+	        }
+	        if (query.trim().length < 2) {
+	            setSuggestions([]);
+	            return;
+	        }
+	        debounceRef.current = window.setTimeout(async () => {
+	            setSearching(true);
+	            try {
+	                const response = await fetch(`${apiUrl}/search-tickets?q=${encodeURIComponent(query)}&excludeId=${ticketId}`, { credentials: 'same-origin' });
+	                const data = await response.json();
+	                if (data.success) {
+	                    setSuggestions(data.results);
+	                }
+	            }
+	            catch (_a) {
+	                // silent fail
+	            }
+	            finally {
+	                setSearching(false);
+	            }
+	        }, 200);
+	        return () => {
+	            if (debounceRef.current !== null) {
+	                window.clearTimeout(debounceRef.current);
+	            }
+	        };
+	    }, [query, apiUrl, ticketId]);
+	    // Close suggestions on outside click
+	    reactExports.useEffect(() => {
+	        const handler = (e) => {
+	            if (wrapperRef.current &&
+	                !wrapperRef.current.contains(e.target)) {
+	                setShowSuggestions(false);
+	            }
+	        };
+	        document.addEventListener('mousedown', handler);
+	        return () => document.removeEventListener('mousedown', handler);
+	    }, []);
+	    const addLink = reactExports.useCallback(async (targetId) => {
+	        const formData = new FormData();
+	        formData.append('TicketID', String(ticketId));
+	        formData.append('TargetTicketID', String(targetId));
+	        formData.append('LinkType', linkType);
+	        try {
+	            const response = await fetch(`${apiUrl}/add-link`, {
+	                method: 'POST',
+	                credentials: 'same-origin',
+	                body: formData,
+	                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+	            });
+	            const data = await response.json();
+	            if (data.success && data.links) {
+	                onUpdated(data.links);
+	                setQuery('');
+	                setSuggestions([]);
+	                setShowSuggestions(false);
+	            }
+	        }
+	        catch (_a) {
+	            // silent fail
+	        }
+	    }, [apiUrl, ticketId, linkType, onUpdated]);
+	    const removeLink = reactExports.useCallback(async (linkId) => {
+	        const formData = new FormData();
+	        formData.append('TicketID', String(ticketId));
+	        formData.append('LinkID', String(linkId));
+	        try {
+	            const response = await fetch(`${apiUrl}/remove-link`, {
+	                method: 'POST',
+	                credentials: 'same-origin',
+	                body: formData,
+	                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+	            });
+	            const data = await response.json();
+	            if (data.success && data.links) {
+	                onUpdated(data.links);
+	            }
+	        }
+	        catch (_a) {
+	            // silent fail
+	        }
+	    }, [apiUrl, ticketId, onUpdated]);
 	    return (React.createElement("div", { className: "tb-section" },
 	        React.createElement("h4", { className: "tb-section__title" },
 	            "Linked Tickets (",
 	            links.length,
 	            ")"),
 	        links.length === 0 && (React.createElement("p", { className: "tb-section__empty" }, "No linked tickets.")),
-	        links.length > 0 && (React.createElement("table", { className: "tb-links__table" },
-	            React.createElement("thead", null,
-	                React.createElement("tr", null,
-	                    React.createElement("th", null, "Type"),
-	                    React.createElement("th", null, "Ticket"),
-	                    React.createElement("th", null, "Summary"))),
-	            React.createElement("tbody", null, links.map((link) => (React.createElement("tr", { key: link.id },
-	                React.createElement("td", { className: "tb-links__type" }, link.linkType),
-	                React.createElement("td", { className: "tb-links__number" }, link.targetTicketNumber),
-	                React.createElement("td", { className: "tb-links__summary" }, link.targetTicketSummary)))))))));
+	        links.length > 0 && (React.createElement("ul", { className: "tb-links__list" }, links.map((link) => (React.createElement("li", { key: link.id, className: "tb-links__item" },
+	            React.createElement("a", { href: "#", className: "tb-links__link", onClick: (e) => e.preventDefault(), title: `${link.linkType} ${link.targetTicketNumber} — ${link.targetTicketSummary}` },
+	                React.createElement("span", { className: "tb-links__link-type" }, link.linkType),
+	                React.createElement("span", { className: "tb-links__link-number" }, link.targetTicketNumber),
+	                React.createElement("span", { className: "tb-links__link-summary" }, link.targetTicketSummary)),
+	            React.createElement("button", { type: "button", className: "tb-links__remove", onClick: () => void removeLink(link.id), "aria-label": "Verkn\u00FCpfung entfernen", title: "Verkn\u00FCpfung entfernen" }, "\u2715")))))),
+	        React.createElement("div", { ref: wrapperRef, className: "tb-links__add" },
+	            React.createElement("select", { className: "tb-links__type-select", value: linkType, onChange: (e) => setLinkType(e.target.value) }, linkTypes.map((t) => (React.createElement("option", { key: t.value, value: t.value }, t.label)))),
+	            React.createElement("div", { className: "tb-links__autocomplete" },
+	                React.createElement("input", { type: "text", className: "tb-links__search-input", placeholder: "Ticket verkn\u00FCpfen \u2014 Nummer oder Titel eingeben\u2026", value: query, onChange: (e) => {
+	                        setQuery(e.target.value);
+	                        setShowSuggestions(true);
+	                    }, onFocus: () => setShowSuggestions(true) }),
+	                searching && (React.createElement("span", { className: "tb-links__searching" }, "Suche\u2026")),
+	                showSuggestions && suggestions.length > 0 && (React.createElement("ul", { className: "tb-links__suggestions" }, suggestions.map((s) => (React.createElement("li", { key: s.id, className: "tb-links__suggestion", onMouseDown: (e) => {
+	                        e.preventDefault();
+	                        void addLink(s.id);
+	                    } },
+	                    React.createElement("span", { className: "tb-links__suggestion-number" }, s.ticketNumber),
+	                    React.createElement("span", { className: "tb-links__suggestion-summary" }, s.summary)))))),
+	                showSuggestions &&
+	                    !searching &&
+	                    query.trim().length >= 2 &&
+	                    suggestions.length === 0 && (React.createElement("ul", { className: "tb-links__suggestions" },
+	                    React.createElement("li", { className: "tb-links__suggestion tb-links__suggestion--empty" }, "Keine Treffer")))))));
 	};
 
 	/**
-	 * Displays file attachments with upload, view, and download.
+	 * Displays file attachments. Files are uploaded by dragging them onto the modal.
 	 */
-	const AttachmentSection = ({ attachments, ticketId, apiUrl, onUpdated, }) => {
+	const AttachmentSection = ({ attachments, ticketId, apiUrl, onUpdated, dropTargetRef, }) => {
 	    const [uploading, setUploading] = reactExports.useState(false);
-	    const fileInputRef = reactExports.useRef(null);
-	    const handleUpload = reactExports.useCallback(async (e) => {
-	        const files = e.target.files;
+	    const [dragOver, setDragOver] = reactExports.useState(false);
+	    const dragCounter = reactExports.useRef(0);
+	    const uploadFiles = reactExports.useCallback(async (files) => {
 	        if (!files || files.length === 0)
 	            return;
 	        setUploading(true);
@@ -728,25 +842,69 @@
 	        }
 	        finally {
 	            setUploading(false);
-	            if (fileInputRef.current) {
-	                fileInputRef.current.value = '';
-	            }
 	        }
 	    }, [apiUrl, ticketId, onUpdated]);
+	    reactExports.useEffect(() => {
+	        const target = dropTargetRef === null || dropTargetRef === void 0 ? void 0 : dropTargetRef.current;
+	        if (!target)
+	            return;
+	        const hasFiles = (e) => !!e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files');
+	        const onDragEnter = (e) => {
+	            if (!hasFiles(e))
+	                return;
+	            e.preventDefault();
+	            dragCounter.current += 1;
+	            setDragOver(true);
+	        };
+	        const onDragOver = (e) => {
+	            if (!hasFiles(e))
+	                return;
+	            e.preventDefault();
+	            if (e.dataTransfer)
+	                e.dataTransfer.dropEffect = 'copy';
+	        };
+	        const onDragLeave = (e) => {
+	            if (!hasFiles(e))
+	                return;
+	            dragCounter.current = Math.max(0, dragCounter.current - 1);
+	            if (dragCounter.current === 0)
+	                setDragOver(false);
+	        };
+	        const onDrop = (e) => {
+	            var _a;
+	            if (!hasFiles(e))
+	                return;
+	            e.preventDefault();
+	            dragCounter.current = 0;
+	            setDragOver(false);
+	            const files = (_a = e.dataTransfer) === null || _a === void 0 ? void 0 : _a.files;
+	            if (files && files.length > 0) {
+	                void uploadFiles(files);
+	            }
+	        };
+	        target.addEventListener('dragenter', onDragEnter);
+	        target.addEventListener('dragover', onDragOver);
+	        target.addEventListener('dragleave', onDragLeave);
+	        target.addEventListener('drop', onDrop);
+	        return () => {
+	            target.removeEventListener('dragenter', onDragEnter);
+	            target.removeEventListener('dragover', onDragOver);
+	            target.removeEventListener('dragleave', onDragLeave);
+	            target.removeEventListener('drop', onDrop);
+	        };
+	    }, [dropTargetRef, uploadFiles]);
 	    return (React.createElement("div", { className: "tb-section" },
 	        React.createElement("h4", { className: "tb-section__title" },
 	            "Attachments (",
 	            attachments.length,
-	            ")"),
-	        attachments.length === 0 && (React.createElement("p", { className: "tb-section__empty" }, "No attachments.")),
+	            ")",
+	            uploading && React.createElement("span", { className: "tb-attachments__uploading" }, " \u2014 Uploading\u2026")),
+	        attachments.length === 0 && !dragOver && (React.createElement("p", { className: "tb-section__empty" }, "Keine Anh\u00E4nge \u2014 Dateien ins Fenster ziehen zum Hochladen.")),
 	        attachments.length > 0 && (React.createElement("ul", { className: "tb-attachments__list" }, attachments.map((file) => (React.createElement("li", { key: file.id, className: "tb-attachments__item" },
 	            React.createElement("a", { href: file.url, target: "_blank", rel: "noopener noreferrer", className: "tb-attachments__link" },
 	                React.createElement("span", { className: "tb-attachments__name" }, file.name),
 	                React.createElement("span", { className: "tb-attachments__size" }, file.size))))))),
-	        React.createElement("div", { className: "tb-attachments__upload" },
-	            React.createElement("label", { className: "ticketboard-modal__btn ticketboard-modal__btn--cancel" },
-	                uploading ? 'Uploading…' : 'Upload file',
-	                React.createElement("input", { ref: fileInputRef, type: "file", multiple: true, onChange: handleUpload, disabled: uploading, style: { display: 'none' } })))));
+	        dragOver && (React.createElement("div", { className: "tb-attachments__dropzone" }, "Zum Hochladen loslassen\u2026"))));
 	};
 
 	/**
@@ -773,7 +931,7 @@
 	/**
 	 * A custom select that looks like plain text with a dropdown arrow.
 	 */
-	const CustomSelect = ({ options, value, onChange, id }) => {
+	const CustomSelect = ({ options, value, onChange, id, className }) => {
 	    var _a;
 	    const [open, setOpen] = reactExports.useState(false);
 	    const ref = reactExports.useRef(null);
@@ -802,7 +960,7 @@
 	        document.addEventListener('keydown', handleKeyDown);
 	        return () => document.removeEventListener('keydown', handleKeyDown);
 	    }, []);
-	    return (React.createElement("div", { className: "tb-custom-select", ref: ref, id: id },
+	    return (React.createElement("div", { className: `tb-custom-select ${className !== null && className !== void 0 ? className : ''}`.trim(), ref: ref, id: id },
 	        React.createElement("button", { type: "button", className: `tb-custom-select__trigger ${open ? 'tb-custom-select__trigger--open' : ''}`, onClick: handleToggle, "aria-haspopup": "listbox", "aria-expanded": open },
 	            React.createElement("span", { className: "tb-custom-select__label" }, (_a = selected === null || selected === void 0 ? void 0 : selected.label) !== null && _a !== void 0 ? _a : '—'),
 	            React.createElement("span", { className: "tb-custom-select__arrow" }, "\u25BE")),
@@ -811,6 +969,7 @@
 
 	/**
 	 * Modal for editing a ticket's fields, viewing comments, links, and attachments.
+	 * Fields render as plain text and become editable on click. Autosaves on blur.
 	 */
 	const TicketModal = ({ ticketId, apiUrl, onClose, onSaved }) => {
 	    const [ticket, setTicket] = reactExports.useState(null);
@@ -819,6 +978,7 @@
 	    const [assignees, setAssignees] = reactExports.useState([]);
 	    const [comments, setComments] = reactExports.useState([]);
 	    const [links, setLinks] = reactExports.useState([]);
+	    const [linkTypes, setLinkTypes] = reactExports.useState([]);
 	    const [attachments, setAttachments] = reactExports.useState([]);
 	    const [activityLog, setActivityLog] = reactExports.useState([]);
 	    const [loading, setLoading] = reactExports.useState(true);
@@ -830,6 +990,13 @@
 	    const [priority, setPriority] = reactExports.useState('');
 	    const [ticketType, setTicketType] = reactExports.useState('');
 	    const [assigneeId, setAssigneeId] = reactExports.useState('');
+	    // Edit-in-place state
+	    const [editingSummary, setEditingSummary] = reactExports.useState(false);
+	    const [editingDescription, setEditingDescription] = reactExports.useState(false);
+	    const [activeTab, setActiveTab] = reactExports.useState('comments');
+	    const summaryInputRef = reactExports.useRef(null);
+	    const descriptionWrapperRef = reactExports.useRef(null);
+	    const modalRef = reactExports.useRef(null);
 	    reactExports.useEffect(() => {
 	        const loadDetail = async () => {
 	            try {
@@ -849,6 +1016,7 @@
 	                    setAssignees(data.assignees || []);
 	                    setComments(data.comments || []);
 	                    setLinks(data.links || []);
+	                    setLinkTypes(data.linkTypes || []);
 	                    setAttachments(data.attachments || []);
 	                    setActivityLog(data.activityLog || []);
 	                }
@@ -865,17 +1033,24 @@
 	        };
 	        loadDetail();
 	    }, [apiUrl, ticketId]);
-	    const handleSave = reactExports.useCallback(async () => {
+	    reactExports.useEffect(() => {
+	        if (editingSummary && summaryInputRef.current) {
+	            summaryInputRef.current.focus();
+	            summaryInputRef.current.select();
+	        }
+	    }, [editingSummary]);
+	    const persist = reactExports.useCallback(async (overrides = {}) => {
+	        var _a, _b, _c, _d, _e;
 	        setSaving(true);
 	        setError(null);
 	        try {
 	            const formData = new FormData();
 	            formData.append('TicketID', String(ticketId));
-	            formData.append('Summary', summary);
-	            formData.append('Description', description);
-	            formData.append('Priority', priority);
-	            formData.append('TicketType', ticketType);
-	            formData.append('AssigneeID', assigneeId);
+	            formData.append('Summary', (_a = overrides.summary) !== null && _a !== void 0 ? _a : summary);
+	            formData.append('Description', (_b = overrides.description) !== null && _b !== void 0 ? _b : description);
+	            formData.append('Priority', (_c = overrides.priority) !== null && _c !== void 0 ? _c : priority);
+	            formData.append('TicketType', (_d = overrides.ticketType) !== null && _d !== void 0 ? _d : ticketType);
+	            formData.append('AssigneeID', (_e = overrides.assigneeId) !== null && _e !== void 0 ? _e : assigneeId);
 	            const response = await fetch(`${apiUrl}/update`, {
 	                method: 'POST',
 	                credentials: 'same-origin',
@@ -890,7 +1065,7 @@
 	                setError(data.message || 'Failed to save.');
 	            }
 	        }
-	        catch (_a) {
+	        catch (_f) {
 	            setError('Failed to save.');
 	        }
 	        finally {
@@ -911,45 +1086,91 @@
 	        document.addEventListener('keydown', handleKeyDown);
 	        return () => document.removeEventListener('keydown', handleKeyDown);
 	    }, [handleKeyDown]);
+	    // Close description editor on outside click
+	    reactExports.useEffect(() => {
+	        if (!editingDescription) {
+	            return;
+	        }
+	        const handler = (e) => {
+	            if (descriptionWrapperRef.current &&
+	                !descriptionWrapperRef.current.contains(e.target)) {
+	                setEditingDescription(false);
+	                void persist();
+	            }
+	        };
+	        document.addEventListener('mousedown', handler);
+	        return () => document.removeEventListener('mousedown', handler);
+	    }, [editingDescription, persist]);
 	    return (React.createElement("div", { className: "ticketboard-modal__backdrop", onClick: handleBackdropClick },
-	        React.createElement("div", { className: "ticketboard-modal" },
+	        React.createElement("div", { ref: modalRef, className: "ticketboard-modal ticketboard-modal--inline" },
 	            React.createElement("div", { className: "ticketboard-modal__header" },
 	                React.createElement("h3", { className: "ticketboard-modal__title" }, ticket ? ticket.ticketNumber : 'Loading…'),
+	                saving && React.createElement("span", { className: "ticketboard-modal__saving" }, "Speichere\u2026"),
 	                React.createElement("button", { className: "ticketboard-modal__close", onClick: onClose, type: "button", "aria-label": "Close" }, "\u2715")),
 	            React.createElement("div", { className: "ticketboard-modal__body" },
 	                loading && React.createElement("p", { className: "ticketboard-modal__loading" }, "Loading\u2026"),
 	                error && React.createElement("p", { className: "ticketboard-modal__error" }, error),
 	                !loading && ticket && (React.createElement(React.Fragment, null,
-	                    React.createElement("form", { className: "ticketboard-modal__form", onSubmit: (e) => {
-	                            e.preventDefault();
-	                            handleSave();
-	                        } },
-	                        React.createElement("div", { className: "ticketboard-modal__field" },
-	                            React.createElement("input", { id: "tb-summary", className: "ticketboard-modal__summary-input", type: "text", value: summary, onChange: (e) => setSummary(e.target.value), placeholder: "Summary", required: true })),
-	                        React.createElement("div", { className: "ticketboard-modal__field-row" },
-	                            React.createElement("div", { className: "ticketboard-modal__field" },
-	                                React.createElement("label", { htmlFor: "tb-type" }, "Type"),
-	                                React.createElement(CustomSelect, { id: "tb-type", options: types.map((o) => ({ value: o.value, label: o.label })), value: ticketType, onChange: (v) => setTicketType(String(v)) })),
-	                            React.createElement("div", { className: "ticketboard-modal__field" },
-	                                React.createElement("label", { htmlFor: "tb-priority" }, "Priority"),
-	                                React.createElement(CustomSelect, { id: "tb-priority", options: priorities.map((o) => ({ value: o.value, label: o.label })), value: priority, onChange: (v) => setPriority(String(v)) })),
-	                            React.createElement("div", { className: "ticketboard-modal__field" },
-	                                React.createElement("label", { htmlFor: "tb-assignee" }, "Assignee"),
-	                                React.createElement(CustomSelect, { id: "tb-assignee", options: [
+	                    React.createElement("div", { className: "ticketboard-modal__inline-form" },
+	                        React.createElement("div", { className: "ticketboard-modal__inline-field ticketboard-modal__inline-field--summary" }, editingSummary ? (React.createElement("input", { ref: summaryInputRef, className: "ticketboard-modal__inline-input ticketboard-modal__inline-input--summary", type: "text", value: summary, onChange: (e) => setSummary(e.target.value), onBlur: () => {
+	                                setEditingSummary(false);
+	                                void persist();
+	                            }, onKeyDown: (e) => {
+	                                if (e.key === 'Enter') {
+	                                    e.currentTarget.blur();
+	                                }
+	                                else if (e.key === 'Escape') {
+	                                    setSummary(ticket.summary);
+	                                    setEditingSummary(false);
+	                                }
+	                            } })) : (React.createElement("h2", { className: "ticketboard-modal__inline-value ticketboard-modal__inline-value--summary", onClick: () => setEditingSummary(true), title: "Klick zum Bearbeiten" }, summary || (React.createElement("span", { className: "ticketboard-modal__inline-placeholder" }, "Kein Titel"))))),
+	                        React.createElement("div", { className: "ticketboard-modal__inline-meta" },
+	                            React.createElement("div", { className: "ticketboard-modal__inline-field" },
+	                                React.createElement("span", { className: "ticketboard-modal__inline-label" }, "Type"),
+	                                React.createElement(CustomSelect, { className: "ticketboard-modal__inline-select", options: types.map((o) => ({ value: o.value, label: o.label })), value: ticketType, onChange: (v) => {
+	                                        const next = String(v);
+	                                        setTicketType(next);
+	                                        void persist({ ticketType: next });
+	                                    } })),
+	                            React.createElement("div", { className: "ticketboard-modal__inline-field" },
+	                                React.createElement("span", { className: "ticketboard-modal__inline-label" }, "Priority"),
+	                                React.createElement(CustomSelect, { className: "ticketboard-modal__inline-select", options: priorities.map((o) => ({ value: o.value, label: o.label })), value: priority, onChange: (v) => {
+	                                        const next = String(v);
+	                                        setPriority(next);
+	                                        void persist({ priority: next });
+	                                    } })),
+	                            React.createElement("div", { className: "ticketboard-modal__inline-field" },
+	                                React.createElement("span", { className: "ticketboard-modal__inline-label" }, "Assignee"),
+	                                React.createElement(CustomSelect, { className: "ticketboard-modal__inline-select", options: [
 	                                        { value: '', label: '— Unassigned —' },
 	                                        ...assignees.map((o) => ({ value: o.value, label: o.label })),
-	                                    ], value: assigneeId, onChange: (v) => setAssigneeId(String(v)) }))),
-	                        React.createElement("div", { className: "ticketboard-modal__field" },
-	                            React.createElement("label", { htmlFor: "tb-description" }, "Description"),
-	                            React.createElement(RichTextEditor, { id: "tb-description", value: description, onChange: setDescription }))),
+	                                    ], value: assigneeId, onChange: (v) => {
+	                                        const next = String(v);
+	                                        setAssigneeId(next);
+	                                        void persist({ assigneeId: next });
+	                                    } }))),
+	                        React.createElement("div", { ref: descriptionWrapperRef, className: "ticketboard-modal__inline-field ticketboard-modal__inline-field--description" },
+	                            React.createElement("span", { className: "ticketboard-modal__inline-label" }, "Description"),
+	                            editingDescription ? (React.createElement(RichTextEditor, { value: description, onChange: setDescription })) : (React.createElement("div", { className: "ticketboard-modal__inline-value ticketboard-modal__inline-value--description", onDoubleClick: () => setEditingDescription(true), title: "Doppelklick zum Bearbeiten", dangerouslySetInnerHTML: {
+	                                    __html: description ||
+	                                        '<span class="ticketboard-modal__inline-placeholder">Keine Beschreibung — Doppelklick zum Hinzufügen</span>',
+	                                } })))),
 	                    React.createElement("hr", { className: "ticketboard-modal__divider" }),
-	                    React.createElement(LinkSection, { links: links }),
-	                    React.createElement(AttachmentSection, { attachments: attachments, ticketId: ticketId, apiUrl: apiUrl, onUpdated: setAttachments }),
-	                    React.createElement(CommentSection, { comments: comments, ticketId: ticketId, apiUrl: apiUrl, onUpdated: setComments }),
-	                    React.createElement(ActivityLogSection, { entries: activityLog })))),
-	            !loading && ticket && (React.createElement("div", { className: "ticketboard-modal__footer" },
-	                React.createElement("button", { className: "ticketboard-modal__btn ticketboard-modal__btn--cancel", onClick: onClose, type: "button" }, "Cancel"),
-	                React.createElement("button", { className: "ticketboard-modal__btn ticketboard-modal__btn--save", onClick: handleSave, type: "button", disabled: saving }, saving ? 'Saving…' : 'Save'))))));
+	                    React.createElement(LinkSection, { links: links, linkTypes: linkTypes, ticketId: ticketId, apiUrl: apiUrl, onUpdated: setLinks }),
+	                    React.createElement(AttachmentSection, { attachments: attachments, ticketId: ticketId, apiUrl: apiUrl, onUpdated: setAttachments, dropTargetRef: modalRef }),
+	                    React.createElement("div", { className: "tb-tabs" },
+	                        React.createElement("div", { className: "tb-tabs__nav", role: "tablist" },
+	                            React.createElement("button", { type: "button", role: "tab", className: `tb-tabs__tab${activeTab === 'comments' ? ' tb-tabs__tab--active' : ''}`, "aria-selected": activeTab === 'comments', onClick: () => setActiveTab('comments') },
+	                                "Kommentare (",
+	                                comments.length,
+	                                ")"),
+	                            React.createElement("button", { type: "button", role: "tab", className: `tb-tabs__tab${activeTab === 'activity' ? ' tb-tabs__tab--active' : ''}`, "aria-selected": activeTab === 'activity', onClick: () => setActiveTab('activity') },
+	                                "Verlauf (",
+	                                activityLog.length,
+	                                ")")),
+	                        React.createElement("div", { className: "tb-tabs__panel", role: "tabpanel" },
+	                            activeTab === 'comments' && (React.createElement(CommentSection, { comments: comments, ticketId: ticketId, apiUrl: apiUrl, onUpdated: setComments })),
+	                            activeTab === 'activity' && (React.createElement(ActivityLogSection, { entries: activityLog }))))))))));
 	};
 
 	/**
@@ -1091,7 +1312,6 @@
 	        setEditingTicketId(null);
 	    }, []);
 	    const handleModalSaved = reactExports.useCallback(() => {
-	        setEditingTicketId(null);
 	        loadData();
 	    }, [loadData]);
 	    const handleProjectSelect = reactExports.useCallback((id, name) => {

@@ -6,6 +6,6 @@ After:
 ---
 SilverStripe\Control\Director:
   rules:
+    'ticketsystem-mcp': 'Clesson\TicketSystem\Controller\TicketMcpController'
     'ticketsystem-api': 'Clesson\TicketSystem\Controller\TicketSystemApiController'
     'ticketboard-api': 'Clesson\TicketSystem\Controller\TicketboardApiController'
-
