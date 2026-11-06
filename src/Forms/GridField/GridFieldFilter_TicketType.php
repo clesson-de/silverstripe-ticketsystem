@@ -24,6 +24,11 @@ class GridFieldFilter_TicketType implements GridField_HTMLProvider, GridField_Da
 {
     use Injectable;
 
+    /** Retains standalone placement while supporting a shared toolbar slot. */
+    public function __construct(private string $fragment = 'before')
+    {
+    }
+
     /**
      * State key used to store the selected ticket type value.
      */
@@ -81,8 +86,10 @@ class GridFieldFilter_TicketType implements GridField_HTMLProvider, GridField_Da
         /** @var DropdownField $dropdownField */
         $dropdownField = DropdownField::create('gridfield_tickettype_filter', '', $options);
         $dropdownField->setValue($selected);
+        $dropdownField->setAttribute('aria-label', _t(__CLASS__ . '.LABEL', 'Type'));
         $dropdownField->addExtraClass('no-change-track dropdown');
-        $dropdownField->setAttribute('style', 'min-width:180px;appearance:auto;-webkit-appearance:menulist;');
+        $dropdownField->setAttribute('style', 'min-width:180px;'
+            . ($this->fragment === 'before' ? 'appearance:auto;-webkit-appearance:menulist;' : ''));
 
         /** @var GridField_FormAction $actionField */
         $actionField = GridField_FormAction::create(
@@ -100,12 +107,13 @@ class GridFieldFilter_TicketType implements GridField_HTMLProvider, GridField_Da
             'this.closest(\'.grid-field\').querySelector(\'.grid-field__tickettype-filter-action\').click();'
         );
 
-        $html = '<div class="ticketsystem-type-filter" style="display:inline-flex;align-items:center;gap:8px;padding:4px 0 8px;margin-left:16px;">'
+        $html = '<div class="ticketsystem-type-filter" style="display:inline-flex;align-items:center;gap:8px;'
+            . ($this->fragment === 'before' ? 'padding:4px 0 8px;margin-left:16px;' : '') . '">'
             . $dropdownField->forTemplate()
             . $actionField->forTemplate()
             . '</div>';
 
-        return ['before' => $html];
+        return [$this->fragment => $html];
     }
 
     /**
@@ -140,4 +148,3 @@ class GridFieldFilter_TicketType implements GridField_HTMLProvider, GridField_Da
         return (string) ($state->$fieldName ?? '');
     }
 }
-

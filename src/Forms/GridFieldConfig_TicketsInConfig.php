@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Clesson\TicketSystem\Form;
 
+use Clesson\Silverstripe\Forms\GridField\GridFieldRecordDates;
+use Clesson\Silverstripe\Constants\GridFieldToolbarLayout;
+use Clesson\Silverstripe\Forms\GridField\GridFieldSearch;
+use Clesson\Silverstripe\Forms\GridField\GridFieldToolbar;
 use Clesson\TicketSystem\Constant\TicketPriority;
 use Clesson\TicketSystem\Constant\TicketStatus;
 use Clesson\TicketSystem\Form\GridField\GridFieldArchiveAction;
@@ -14,7 +18,6 @@ use Clesson\TicketSystem\Form\GridField\GridFieldFilter_TicketType;
 use Clesson\TicketSystem\Helper\TimeEstimateHelper;
 use Clesson\TicketSystem\Model\Ticket;
 use SilverStripe\Forms\GridField\GridFieldAddNewButton;
-use SilverStripe\Forms\GridField\GridFieldButtonRow;
 use SilverStripe\Forms\GridField\GridFieldConfig;
 use SilverStripe\Forms\GridField\GridFieldDataColumns;
 use SilverStripe\Forms\GridField\GridFieldDetailForm;
@@ -41,19 +44,36 @@ class GridFieldConfig_TicketsInConfig extends GridFieldConfig
     {
         parent::__construct();
 
-        $this->addComponent(GridFieldButtonRow::create('before'));
+        $this->addToolbar();
         $this->addComponent(GridFieldToolbarHeader::create());
-        $this->addComponent(GridFieldSortableHeader::create());
-        $this->addComponent(GridFieldFilter_Project::create());
-        $this->addComponent(GridFieldFilter_TicketStatus::create());
-        $this->addComponent(GridFieldFilter_TicketType::create());
-        $this->addComponent(GridFieldFilter_TicketPriority::create());
+        $this->addComponent(GridFieldSortableHeader::create()->setFieldSorting([
+            GridFieldRecordDates::COLUMN => 'LastEdited',
+            'Created' => 'Created',
+        ]));
         $this->addComponent($this->buildDataColumns());
-        $this->addComponent(GridFieldAddNewButton::create('toolbar-header-right'));
+        $this->addComponent(GridFieldRecordDates::create());
+        $this->addComponent(GridFieldAddNewButton::create('buttons-before-right'));
         $this->addComponent(GridFieldEditButton::create());
         $this->addComponent(GridFieldArchiveAction::create());
         $this->addComponent(GridFieldDetailForm::create());
         $this->addComponent(GridFieldPaginator::create(25));
+    }
+
+    /** Combines existing filters and the shared search before pagination without changing access scope. */
+    private function addToolbar(): void
+    {
+        $toolbar = GridFieldToolbar::install($this);
+        foreach ([
+            'project' => GridFieldFilter_Project::class, 'status' => GridFieldFilter_TicketStatus::class,
+            'type' => GridFieldFilter_TicketType::class, 'priority' => GridFieldFilter_TicketPriority::class,
+        ] as $id => $component) {
+            $slot = $toolbar->addItem($id, GridFieldToolbarLayout::LEFT, GridFieldToolbarLayout::CONTENT);
+            $this->addComponent($id === 'project'
+                ? GridFieldFilter_Project::create($slot->getFragment(), true)
+                : $component::create($slot->getFragment()));
+        }
+        $search = $toolbar->addItem('search', GridFieldToolbarLayout::LEFT, GridFieldToolbarLayout::CONTENT);
+        $this->addComponent(GridFieldSearch::create(['TicketNumber', 'Summary', 'Description'], $search->getFragment()));
     }
 
     /**
@@ -106,12 +126,6 @@ class GridFieldConfig_TicketsInConfig extends GridFieldConfig
                     return DBField::create_field('Varchar', $record->Assignee()?->getName() ?? '');
                 },
             ],
-            'Created' => [
-                'title'    => _t('Clesson\TicketSystem\Common.CREATED', 'Created'),
-                'callback' => static function ($record, $column, $grid) {
-                    return DBField::create_field('DBDatetime', $record->Created);
-                },
-            ],
             'Progress' => [
                 'title'    => _t(Ticket::class . '.PROGRESS', 'Progress'),
                 'callback' => static function ($record, $column, $grid) {
@@ -129,4 +143,3 @@ class GridFieldConfig_TicketsInConfig extends GridFieldConfig
         return $dataColumns;
     }
 }
-

@@ -25,6 +25,11 @@ class GridFieldFilter_Project implements GridField_HTMLProvider, GridField_DataM
 {
     use Injectable;
 
+    /** Retains standalone placement while supporting a shared toolbar slot. */
+    public function __construct(private string $fragment = 'before', private bool $searchable = false)
+    {
+    }
+
     /**
      * State key used to store the selected project ID.
      */
@@ -82,8 +87,13 @@ class GridFieldFilter_Project implements GridField_HTMLProvider, GridField_DataM
         /** @var DropdownField $dropdownField */
         $dropdownField = DropdownField::create('gridfield_project_filter', '', $options);
         $dropdownField->setValue($selected);
+        $dropdownField->setAttribute('aria-label', _t(__CLASS__ . '.LABEL', 'Project'));
         $dropdownField->addExtraClass('no-change-track dropdown');
-        $dropdownField->setAttribute('style', 'min-width:180px;appearance:auto;-webkit-appearance:menulist;');
+        if ($this->searchable) {
+            $dropdownField->addExtraClass('no-chosen gridfield-searchable-dropdown');
+        }
+        $dropdownField->setAttribute('style', 'min-width:180px;'
+            . ($this->fragment === 'before' ? 'appearance:auto;-webkit-appearance:menulist;' : ''));
 
         /** @var GridField_FormAction $actionField */
         $actionField = GridField_FormAction::create(
@@ -101,12 +111,15 @@ class GridFieldFilter_Project implements GridField_HTMLProvider, GridField_DataM
             'this.closest(\'.grid-field\').querySelector(\'.grid-field__project-filter-action\').click();'
         );
 
-        $html = '<div class="ticketsystem-project-filter" style="display:inline-flex;align-items:center;gap:8px;padding:4px 0 8px;margin-left:16px;">'
+        $html = '<div class="ticketsystem-project-filter'
+            . ($this->searchable ? ' field dropdown' : '') . '" style="display:inline-flex;align-items:center;gap:8px;'
+            . ($this->searchable ? 'width:18rem;max-width:100%;margin:0;' : '')
+            . ($this->fragment === 'before' ? 'padding:4px 0 8px;margin-left:16px;' : '') . '">'
             . $dropdownField->forTemplate()
             . $actionField->forTemplate()
             . '</div>';
 
-        return ['before' => $html];
+        return [$this->fragment => $html];
     }
 
     /**

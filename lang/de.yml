@@ -1,4 +1,6 @@
 de:
+  Clesson\TicketSystem\Form\GridField\GridFieldFilter_ProjectAuthor:
+    ALL_AUTHORS: 'Alle Autoren'
   Clesson\TicketSystem\Service\TicketMcpAuthentication:
     HTTPS_REQUIRED: 'HTTPS ist erforderlich.'
     UNAVAILABLE: 'Der Ticket-MCP-Endpunkt ist nicht konfiguriert.'

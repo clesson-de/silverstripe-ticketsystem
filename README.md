@@ -16,6 +16,25 @@ A project-based ticket management system for Silverstripe CMS, similar to Jira.
 - **Auto-generated ticket numbers** based on project key
 - **Notifications** — configurable notification service with pluggable backends
 
+The CMS ticket overview combines project, status, type and priority filters with
+a compact toolbar search for ticket number, summary and description. The add
+action appears on the right. Enter searches with a full-page reload; X clears
+and submits. Existing access restrictions, filters and pagination remain active.
+
+The project dropdown in this toolbar always includes a search input when opened.
+Typing narrows project keys and names locally; only selecting a project filters
+the tickets. "All projects" clears the project filter. Other dropdowns and
+standalone project filters retain their existing presentation.
+
+Projects also have a compact toolbar search for project key, name and description,
+with the add action on the right. The archive uses the same ticket search fields
+as the active overview and retains restore/permanent-delete actions without an
+add button. Both searches preserve the supplied access and archive restrictions.
+
+The project toolbar also filters by author alongside the search. Its dropdown
+lists authors of accessible projects; "All authors" removes only the author
+restriction, and changing the selection resets pagination.
+
 ## Installation
 
 ```bash
@@ -40,6 +59,12 @@ Run a dev/build:
 - Silverstripe Framework ^6
 - Silverstripe CMS ^6
 - Silverstripe Admin ^3
+- clesson-de/silverstripe-gridfield-pro ^1
+
+The all-tickets CMS overview uses `GridFieldRecordDates` for its **Created**
+column, combining creation and modification timestamps in the current member's
+format. Clicking the heading sorts by `LastEdited`. Seconds are omitted;
+same-day changes show only the modification time.
 
 ### Optional
 
