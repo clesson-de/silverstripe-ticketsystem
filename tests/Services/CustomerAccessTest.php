@@ -163,6 +163,21 @@ class CustomerAccessTest extends SapphireTest
         $this->asAdmin(fn() => $this->assertFalse($this->ticket->validate()->isValid()));
     }
 
+    /** Tickets of customers have no type, the board must list them anyway. */
+    public function testTeamSeesCustomerTicketsWithoutTypeOnTheBoard(): void
+    {
+        $this->service->createTicket((int) $this->project->ID, 'From the customer', 'Text');
+        // In dev mode a PHP deprecation ends the request, the test environment only counts it.
+        set_error_handler(static fn(int $no, string $message) => throw new \ErrorException($message), E_DEPRECATED);
+        try {
+            $response = $this->request($this->lead, 'load?projectId=' . $this->project->ID, 'GET', []);
+        } finally {
+            restore_error_handler();
+        }
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertStringContainsString('From the customer', (string) $response->getBody());
+    }
+
     public function testBoardApiIsClosedToClients(): void
     {
         $client = $this->createMember('client', TicketPermission::USER);

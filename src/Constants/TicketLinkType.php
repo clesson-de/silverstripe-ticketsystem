@@ -60,7 +60,7 @@ class TicketLinkType
     public static function label(mixed $value): string
     {
         $options = self::options();
-        return isset($options[$value]) ? $options[$value] : (string) $value;
+        return $options[(string) $value] ?? (string) $value;
     }
 }
 
