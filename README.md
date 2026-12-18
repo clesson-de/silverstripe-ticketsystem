@@ -283,13 +283,13 @@ Reminder delivery is limited to once per ticket, recipient, reason, and uninterr
 New attachments are protected automatically. After upgrading, first run the administrator-only task without an apply flag to report ticket attachments, their current public/protected visibility, and tracked HTML backlinks:
 
 ```text
-/dev/tasks/Clesson-TicketSystem-Tasks-TicketAssetProtectionTask
+/dev/tasks/Clesson-TicketSystem-Task-TicketAssetProtectionTask
 ```
 
 Review public files and any reported backlinks: applying protection changes the asset URLs/visibility and may break links used outside tickets. The task is idempotent. To apply only after reviewing the report, explicitly request:
 
 ```text
-/dev/tasks/Clesson-TicketSystem-Tasks-TicketAssetProtectionTask?apply=1
+/dev/tasks/Clesson-TicketSystem-Task-TicketAssetProtectionTask?apply=1
 ```
 
 Use a backup and validate the result in staging before applying this migration in production. Apply it in a maintenance window and pause ticket attachment uploads until it completes. Afterward, verify protected downloads and purge configured site/CDN caches for old public URLs. Do not treat the dry-run report as proof that every external reference is known: it lists Silverstripe's tracked HTML backlinks only. External caches and copies already downloaded cannot be revoked. Run `/dev/build?flush=all` after deploying the module so the reminder-state/delivery tables and File protection field are created. A schema build alone does not protect existing assets; no production asset migration is run automatically.
