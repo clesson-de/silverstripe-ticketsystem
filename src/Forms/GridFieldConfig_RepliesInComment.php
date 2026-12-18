@@ -62,6 +62,12 @@ class GridFieldConfig_RepliesInComment extends GridFieldConfig
                     return DBField::create_field('Varchar', $record->getCommentExcerpt());
                 },
             ],
+            'CustomerVisible' => [
+                'title'    => _t(TicketComment::class . '.CUSTOMER_VISIBLE', 'Visible to the customer'),
+                'callback' => static function ($record, $column, $grid) {
+                    return DBField::create_field('Varchar', $record->obj('CustomerVisible')->Nice());
+                },
+            ],
             'Created' => [
                 'title'    => _t('Clesson\TicketSystem\Common.CREATED', 'Created'),
                 'callback' => static function ($record, $column, $grid) {

@@ -44,7 +44,7 @@ class GridFieldConfig_CommentsInTicket extends GridFieldConfig
     }
 
     /**
-     * Builds a single rendered column showing author, comment excerpt, and indent.
+     * Builds a single rendered column showing author, customer visibility, comment excerpt, and indent.
      *
      * @return GridFieldDataColumns
      */
@@ -72,12 +72,20 @@ class GridFieldConfig_CommentsInTicket extends GridFieldConfig
                             . '</span>';
                     }
 
+                    $visibleBadge = '';
+                    if ($record->CustomerVisible) {
+                        $visibleLabel = htmlspecialchars($record->fieldLabel('CustomerVisible'), ENT_QUOTES, 'UTF-8');
+                        $visibleBadge = ' <span style="font-size:0.75em;color:#0f5132;background:#d1e7dd;padding:1px 6px;border-radius:3px;">'
+                            . $visibleLabel
+                            . '</span>';
+                    }
+
                     $levelIndicator = $level > 0
                         ? '<span style="color:#aaa;margin-right:4px;">↳</span>'
                         : '';
 
                     $html = '<div style="padding:4px 0;margin-left:' . $indent . 'px;">'
-                        . '<div>' . $levelIndicator . '<strong>' . $author . '</strong>' . $replyBadge . '</div>'
+                        . '<div>' . $levelIndicator . '<strong>' . $author . '</strong>' . $visibleBadge . $replyBadge . '</div>'
                         . '<div style="margin-top:2px;">' . $excerpt . '</div>'
                         . '<div style="font-size:0.8em;color:#888;margin-top:2px;">' . $created . '</div>'
                         . '</div>';

@@ -8,6 +8,7 @@ use Clesson\TicketSystem\Constant\ProjectRole;
 use Clesson\TicketSystem\Constant\TicketPermission;
 use Clesson\TicketSystem\Constant\TicketPriority;
 use Clesson\TicketSystem\Constant\TicketStatus;
+use Clesson\TicketSystem\Form\GridFieldConfig_CommentsInTicket;
 use Clesson\TicketSystem\Model\Project;
 use Clesson\TicketSystem\Model\ProjectMember;
 use Clesson\TicketSystem\Model\Ticket;
@@ -31,6 +32,8 @@ use SilverStripe\Control\Session;
 use SilverStripe\Core\Injector\Injector;
 use SilverStripe\Core\Validation\ValidationException;
 use SilverStripe\Dev\SapphireTest;
+use SilverStripe\Forms\GridField\GridField;
+use SilverStripe\Forms\GridField\GridFieldDataColumns;
 use SilverStripe\Security\Group;
 use SilverStripe\Security\IdentityStore;
 use SilverStripe\Security\Member;
@@ -161,6 +164,21 @@ class CustomerAccessTest extends SapphireTest
         }
         $this->ticket->AssigneeID = $client->ID;
         $this->asAdmin(fn() => $this->assertFalse($this->ticket->validate()->isValid()));
+    }
+
+    /** The CMS list shows which comments the customer can read. */
+    public function testCommentListInTheCmsMarksVisibleComments(): void
+    {
+        $this->teamComment('Internal text');
+        $this->teamComment('Visible text', true);
+        $grid = GridField::create('Comments', '', $this->ticket->getTreeOrderedComments(), GridFieldConfig_CommentsInTicket::create());
+        $columns = $grid->getConfig()->getComponentByType(GridFieldDataColumns::class);
+        foreach (['Internal text' => false, 'Visible text' => true] as $text => $visible) {
+            $comment = TicketComment::get()->filter('Comment', $text)->first();
+            $html = (string) $columns->getColumnContent($grid, $comment, 'CommentDisplay');
+            $this->assertStringContainsString($text, $html);
+            $this->assertSame($visible, str_contains($html, $comment->fieldLabel('CustomerVisible')));
+        }
     }
 
     /** Tickets of customers have no type, the board must list them anyway. */
