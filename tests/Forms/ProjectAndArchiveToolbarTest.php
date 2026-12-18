@@ -80,6 +80,20 @@ class ProjectAndArchiveToolbarTest extends SapphireTest
         self::assertSame([$first->ID], $grid->getManipulatedList()->columnUnique('ID'));
     }
 
+    /** Without any project the toolbar still renders and offers only the neutral author option. */
+    public function testProjectAuthorFilterWithoutProjects(): void
+    {
+        $this->logInWithPermission('ADMIN');
+        self::assertSame(0, Project::get()->count());
+        $grid = GridField::create('Projects', '', Project::get(), GridFieldConfig_ProjectsInConfig::create());
+        $form = Form::create(Controller::curr(), 'EmptyAuthorToolbar', FieldList::create($grid), FieldList::create());
+        $form->setFormAction('/test');
+        $document = new DOMDocument();
+        $document->loadHTML((string) $grid->FieldHolder(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new DOMXPath($document);
+        self::assertCount(1, $xpath->query('//select[@name="Projects[ProjectAuthor]"]/option'));
+    }
+
     /** Both searches precede paging and retain creation/restoration behavior. */
     public function testToolbarSearch(): void
     {

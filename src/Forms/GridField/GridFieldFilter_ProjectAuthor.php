@@ -44,6 +44,10 @@ class GridFieldFilter_ProjectAuthor implements GridField_HTMLProvider, GridField
     {
         $ids = TicketAccessPolicy::accessibleProjects()->columnUnique('AuthorID');
         $options = ['' => _t(__CLASS__ . '.ALL_AUTHORS', 'All authors')];
+        // Without accessible projects there are no authors, and the ORM rejects filtering against an empty set.
+        if ($ids === []) {
+            return $options;
+        }
         foreach (Member::get()->filter('ID', $ids)->sort(['Surname' => 'ASC', 'FirstName' => 'ASC']) as $member) {
             $options[$member->ID] = (string) $member->getName();
         }
