@@ -33,6 +33,7 @@
         "silverstripe/framework": "^6",
         "silverstripe/admin": "^3",
         "silverstripe/cms": "^6",
+        "silverstripe/htmleditor-tinymce": "^1",
         "clesson-de/silverstripe-dashboard": "^1",
         "clesson-de/silverstripe-gridfield-pro": "^2",
         "symbiote/silverstripe-gridfieldextensions": "^5"
