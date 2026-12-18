@@ -4,17 +4,25 @@ declare(strict_types=1);
 
 namespace Clesson\TicketSystem\Model;
 
+use Clesson\TicketSystem\Constant\ProjectRole;
+use Clesson\TicketSystem\Service\CustomerTicketPolicy;
 use Clesson\TicketSystem\Service\TicketAccessPolicy;
+use Clesson\TicketSystem\Service\TicketAttachmentProtectionService;
 use Clesson\TicketSystem\Model\ProjectMember;
 use Clesson\TicketSystem\Service\NotificationFacade;
 use SilverStripe\Core\Validation\ValidationResult;
 use Clesson\TicketSystem\Form\GridFieldConfig_RepliesInComment;
+use SilverStripe\AssetAdmin\Forms\UploadField;
+use SilverStripe\Assets\File;
+use SilverStripe\Forms\CheckboxField;
 use SilverStripe\Forms\FieldList;
 use SilverStripe\Forms\GridField\GridField;
 use SilverStripe\Forms\ReadonlyField;
 use SilverStripe\Forms\TextareaField;
 use SilverStripe\ORM\DataObject;
 use SilverStripe\ORM\HasManyList;
+use SilverStripe\ORM\ManyManyList;
+use SilverStripe\ORM\Relation;
 use SilverStripe\Security\Member;
 use SilverStripe\Security\Security;
 
@@ -24,7 +32,11 @@ use SilverStripe\Security\Security;
  * Comments form a tree structure via the self-referencing ParentComment relation.
  * Top-level comments have ParentCommentID = 0.
  *
+ * A comment is internal unless CustomerVisible is set. Existing comments and comments of the team
+ * therefore never reach a customer by accident. Replies to an internal comment are always internal.
+ *
  * @property string $Comment
+ * @property bool $CustomerVisible
  * @property int $TicketID
  * @property int $AuthorID
  * @property int $ParentCommentID
@@ -33,6 +45,7 @@ use SilverStripe\Security\Security;
  * @method Member Author()
  * @method TicketComment ParentComment()
  * @method HasManyList|TicketComment[] Replies()
+ * @method ManyManyList|File[] Attachments()
  *
  * @property-read string $Title
  *
@@ -65,7 +78,8 @@ class TicketComment extends DataObject
      * @inheritdoc
      */
     private static array $db = [
-        'Comment' => 'Text',
+        'Comment'         => 'Text',
+        'CustomerVisible' => 'Boolean',
     ];
 
     /**
@@ -87,6 +101,20 @@ class TicketComment extends DataObject
     /**
      * @inheritdoc
      */
+    private static array $many_many = [
+        'Attachments' => File::class,
+    ];
+
+    /**
+     * @inheritdoc
+     */
+    private static array $owns = [
+        'Attachments',
+    ];
+
+    /**
+     * @inheritdoc
+     */
     private static array $cascade_deletes = [
         'Replies',
     ];
@@ -100,6 +128,21 @@ class TicketComment extends DataObject
         'Replies.Count',
         'Created',
     ];
+
+    /**
+     * Whether this is a new record being written for the first time.
+     */
+    private bool $isNewRecord = false;
+
+    /**
+     * Protects selected files as soon as they are attached to a comment.
+     *
+     * @return Relation<File>
+     */
+    public function Attachments(): Relation
+    {
+        return (new TicketAttachmentProtectionService())->protectOnAdd($this->getManyManyComponents('Attachments'));
+    }
 
     /**
      * Returns a truncated excerpt of the comment text.
@@ -170,6 +213,8 @@ class TicketComment extends DataObject
         $labels = parent::fieldLabels($includerelations);
         $labels['Comment']        = _t(__CLASS__ . '.COMMENT', 'Comment');
         $labels['CommentExcerpt'] = _t(__CLASS__ . '.COMMENT', 'Comment');
+        $labels['CustomerVisible'] = _t(__CLASS__ . '.CUSTOMER_VISIBLE', 'Visible to the customer');
+        $labels['Attachments']    = _t(__CLASS__ . '.ATTACHMENTS', 'Attachments');
         $labels['Author']         = _t(__CLASS__ . '.AUTHOR', 'Author');
         $labels['Author.Name']    = _t(__CLASS__ . '.AUTHOR', 'Author');
         $labels['ParentComment']  = _t(__CLASS__ . '.PARENT_COMMENT', 'Reply to');
@@ -198,7 +243,7 @@ class TicketComment extends DataObject
         }
 
         $ticket = $this->TicketID ? $this->Ticket() : $this->ParentComment()?->Ticket();
-        if (!$ticket || !$ticket->exists() || $ticket->isArchived() || !TicketAccessPolicy::canAccessTicket($ticket)) {
+        if (!$ticket || !$ticket->exists() || $ticket->isArchived() || !TicketAccessPolicy::canViewTicket($ticket)) {
             $result->addError(_t(
                 __CLASS__ . '.TICKET_ACCESS_DENIED',
                 'You do not have access to the selected ticket.'
@@ -210,7 +255,7 @@ class TicketComment extends DataObject
             if (
                 !$parent
                 || !$parent->exists()
-                || !TicketAccessPolicy::canAccessTicket($parent->Ticket())
+                || !TicketAccessPolicy::canViewTicket($parent->Ticket())
                 || ($this->TicketID > 0 && (int) $parent->TicketID !== (int) $this->TicketID)
             ) {
                 $result->addError(_t(
@@ -220,17 +265,25 @@ class TicketComment extends DataObject
             }
         }
 
+        if (TicketAccessPolicy::isCustomerOfTicket($ticket) && !CustomerTicketPolicy::allowsCommentWrite($this)) {
+            $result->addError(_t(
+                Ticket::class . '.CUSTOMER_CHANGE_NOT_ALLOWED',
+                'Customers are not allowed to make this change.'
+            ));
+        }
+
         return $result;
     }
 
     /**
-     * Sets the author and inherits TicketID from the parent comment.
+     * Sets the author, inherits TicketID from the parent comment and settles the visibility.
      *
      * @inheritdoc
      */
     public function onBeforeWrite(): void
     {
         parent::onBeforeWrite();
+        $this->isNewRecord = !$this->isInDB();
 
         if (!$this->AuthorID) {
             $currentUser = Security::getCurrentUser();
@@ -245,6 +298,12 @@ class TicketComment extends DataObject
                 $this->TicketID = $parent->TicketID;
             }
         }
+
+        if (TicketAccessPolicy::isCustomerOfTicket($this->Ticket())) {
+            $this->CustomerVisible = true;
+        } elseif ($this->ParentCommentID && !$this->ParentComment()->CustomerVisible) {
+            $this->CustomerVisible = false;
+        }
     }
 
     /**
@@ -255,8 +314,11 @@ class TicketComment extends DataObject
     public function onAfterWrite(): void
     {
         parent::onAfterWrite();
+        $this->protectAttachments();
+        $this->hideReplies();
 
-        if (!$this->TicketID) {
+        // An edited comment is not a new one
+        if (!$this->TicketID || !$this->isNewRecord) {
             return;
         }
 
@@ -270,8 +332,58 @@ class TicketComment extends DataObject
     }
 
     /**
+     * Protects existing-file selections and uploaded attachments after relation writes.
+     *
+     * @return void
+     */
+    private function protectAttachments(): void
+    {
+        $protection = new TicketAttachmentProtectionService();
+        foreach ($this->Attachments() as $file) {
+            $protection->protect($file);
+        }
+    }
+
+    /**
+     * Makes the replies internal together with their parent; each reply passes it on.
+     *
+     * @return void
+     */
+    private function hideReplies(): void
+    {
+        if ($this->CustomerVisible) {
+            return;
+        }
+
+        foreach ($this->Replies()->filter('CustomerVisible', true) as $reply) {
+            $reply->CustomerVisible = false;
+            $reply->write();
+        }
+    }
+
+    /**
+     * Returns the project leads if a customer wrote on a ticket nobody is assigned to.
+     *
+     * @param Ticket $ticket
+     * @return array<Member>
+     */
+    private function getLeadsForUnassignedTicket(Ticket $ticket): array
+    {
+        if ((int) $ticket->AssigneeID > 0 || !TicketAccessPolicy::isCustomerOfTicket($ticket, $this->Author())) {
+            return [];
+        }
+
+        $leadIDs = ProjectMember::get()->filter([
+            'ProjectID' => $ticket->ProjectID,
+            'Role'      => [ProjectRole::PROJECT_ADMIN, ProjectRole::PROJECT_LEAD],
+        ])->column('MemberID');
+
+        return $leadIDs ? Member::get()->filter('ID', $leadIDs)->toArray() : [];
+    }
+
+    /**
      * Sends a notification to ticket author, assignee, and watchers about a new comment.
-     * The comment author is excluded from recipients.
+     * The comment author is excluded from recipients, customers also from internal comments.
      *
      * @return void
      */
@@ -314,6 +426,15 @@ class TicketComment extends DataObject
                 $seen[$watcher->ID] = true;
             }
         }
+
+        foreach ($this->getLeadsForUnassignedTicket($ticket) as $lead) {
+            if (!isset($seen[$lead->ID])) {
+                $recipients[] = $lead;
+                $seen[$lead->ID] = true;
+            }
+        }
+
+        $recipients = array_filter($recipients, fn(Member $recipient): bool => $this->canView($recipient));
 
         if (empty($recipients)) {
             return;
@@ -377,7 +498,7 @@ class TicketComment extends DataObject
     {
         $fields = parent::getCMSFields();
 
-        $fields->removeByName(['TicketID', 'AuthorID', 'ParentCommentID', 'Replies']);
+        $fields->removeByName(['TicketID', 'AuthorID', 'ParentCommentID', 'Replies', 'CustomerVisible', 'Attachments']);
 
         /** @var ReadonlyField $authorField */
         $authorField = ReadonlyField::create(
@@ -390,9 +511,21 @@ class TicketComment extends DataObject
         $commentField = TextareaField::create('Comment', $this->fieldLabel('Comment'))
             ->setRows(6);
 
-        $fields->addFieldsToTab('Root.Main', [$authorField, $commentField]);
+        /** @var CheckboxField $customerVisibleField */
+        $customerVisibleField = CheckboxField::create('CustomerVisible', $this->fieldLabel('CustomerVisible'))
+            ->setDescription(_t(
+                __CLASS__ . '.CUSTOMER_VISIBLE_DESCRIPTION',
+                'Without this option only the project team sees the comment and its attachments. Replies to an internal comment are always internal.'
+            ));
+
+        $fields->addFieldsToTab('Root.Main', [$authorField, $commentField, $customerVisibleField]);
 
         if ($this->isInDB()) {
+            /** @var UploadField $attachmentsField */
+            $attachmentsField = UploadField::create('Attachments', $this->fieldLabel('Attachments'));
+            $attachmentsField->setFolderName('TicketSystem/Attachments/' . $this->Ticket()->TicketNumber);
+            $fields->addFieldToTab('Root.Main', $attachmentsField);
+
             /** @var GridField $repliesField */
             $repliesField = GridField::create(
                 'Replies',
@@ -411,7 +544,7 @@ class TicketComment extends DataObject
     }
 
     /**
-     * Ticket users and ticket admins may create comments.
+     * The project team and customers of the project may create comments.
      * Cannot create comments on archived tickets.
      *
      * @param mixed $member
@@ -429,7 +562,7 @@ class TicketComment extends DataObject
 
         return $ticket instanceof Ticket
             && !$ticket->isArchived()
-            && TicketAccessPolicy::canAccessTicket($ticket, $member);
+            && TicketAccessPolicy::canViewTicket($ticket, $member);
     }
 
     /**
@@ -446,7 +579,7 @@ class TicketComment extends DataObject
 
         $currentUser = $member ?: Security::getCurrentUser();
         $ticket = $this->Ticket();
-        if (!$ticket || !$ticket->exists() || !TicketAccessPolicy::canAccessTicket($ticket, $currentUser)) {
+        if (!$ticket || !$ticket->exists() || !$this->canView($currentUser)) {
             return false;
         }
 
@@ -470,7 +603,7 @@ class TicketComment extends DataObject
     }
 
     /**
-     * Any ticket user or admin may view comments.
+     * The project team may view all comments, customers only those released to them.
      *
      * @param mixed $member
      * @return bool
@@ -482,6 +615,7 @@ class TicketComment extends DataObject
         }
 
         $ticket = $this->Ticket();
-        return $ticket && $ticket->exists() && TicketAccessPolicy::canAccessTicket($ticket, $member);
+        return TicketAccessPolicy::canAccessTicket($ticket, $member)
+            || ($this->CustomerVisible && TicketAccessPolicy::isCustomerOfTicket($ticket, $member));
     }
 }

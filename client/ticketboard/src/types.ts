@@ -49,6 +49,8 @@ export interface Comment {
     id: number;
     author: string;
     comment: string;
+    customerVisible: boolean;
+    attachments: Attachment[];
     created: string;
     replies: Comment[];
 }
@@ -128,6 +130,7 @@ export interface TicketDetailResponse {
     priorities?: SelectOption[];
     types?: SelectOption[];
     assignees?: SelectOption[];
+    hasCustomers?: boolean;
     comments?: Comment[];
     links?: TicketLink[];
     linkTypes?: SelectOption[];

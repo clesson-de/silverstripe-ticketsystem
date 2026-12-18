@@ -8,6 +8,8 @@ use InvalidArgumentException;
 use RuntimeException;
 use SilverStripe\Assets\File;
 use SilverStripe\Assets\Storage\AssetStore;
+use SilverStripe\ORM\Relation;
+use SilverStripe\ORM\RelationList;
 use SilverStripe\Versioned\Versioned;
 
 /**
@@ -47,6 +49,28 @@ final class TicketAttachmentProtectionService
         }
 
         $this->protectStageRecords($file);
+    }
+
+    /**
+     * Protects every file as soon as it is added to the relation.
+     *
+     * @param Relation<File> $attachments
+     * @return Relation<File>
+     */
+    public function protectOnAdd(Relation $attachments): Relation
+    {
+        if ($attachments instanceof RelationList) {
+            $attachments->addCallbacks()->add(function (RelationList $list, mixed $item): void {
+                $file = $item instanceof File
+                    ? $item
+                    : (is_numeric($item) ? $list->byID((int) $item) : null);
+                if ($file instanceof File && $file->isInDB()) {
+                    $this->protect($file);
+                }
+            });
+        }
+
+        return $attachments;
     }
 
     /**

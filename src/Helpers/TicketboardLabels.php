@@ -48,6 +48,8 @@ class TicketboardLabels
             'NO_COMMENTS' => _t(__CLASS__ . '.NO_COMMENTS', 'No comments yet.'),
             'COMMENT_PLACEHOLDER' => _t(__CLASS__ . '.COMMENT_PLACEHOLDER', 'Add a comment…'),
             'ADD_COMMENT' => _t(__CLASS__ . '.ADD_COMMENT', 'Add comment'),
+            'CUSTOMER_VISIBLE' => _t(__CLASS__ . '.CUSTOMER_VISIBLE', 'Visible to the customer'),
+            'INTERNAL' => _t(__CLASS__ . '.INTERNAL', 'Internal'),
             'REPLY' => _t(__CLASS__ . '.REPLY', 'Reply'),
             'CANCEL' => _t(__CLASS__ . '.CANCEL', 'Cancel'),
             'REPLY_PLACEHOLDER' => _t(__CLASS__ . '.REPLY_PLACEHOLDER', 'Write a reply…'),

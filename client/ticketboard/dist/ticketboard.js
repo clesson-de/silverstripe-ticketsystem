@@ -536,6 +536,8 @@
 	    NO_COMMENTS: 'No comments yet.',
 	    COMMENT_PLACEHOLDER: 'Add a comment…',
 	    ADD_COMMENT: 'Add comment',
+	    CUSTOMER_VISIBLE: 'Visible to the customer',
+	    INTERNAL: 'Internal',
 	    REPLY: 'Reply',
 	    CANCEL: 'Cancel',
 	    REPLY_PLACEHOLDER: 'Write a reply…',
@@ -675,11 +677,18 @@
 	};
 
 	/**
+	 * Checkbox that releases a comment to the customer; without it the comment stays internal.
+	 */
+	const CustomerVisibleOption = ({ checked, onChange }) => (React.createElement("label", { className: "tb-comment__visibility" },
+	    React.createElement("input", { type: "checkbox", checked: checked, onChange: (e) => onChange(e.target.checked) }),
+	    t('CUSTOMER_VISIBLE')));
+	/**
 	 * Renders a single comment with nested replies and a reply form.
 	 */
-	const CommentItem = ({ comment, ticketId, apiUrl, depth, onUpdated }) => {
+	const CommentItem = ({ comment, ticketId, apiUrl, hasCustomers, depth, onUpdated }) => {
 	    const [replying, setReplying] = reactExports.useState(false);
 	    const [replyText, setReplyText] = reactExports.useState('');
+	    const [customerVisible, setCustomerVisible] = reactExports.useState(false);
 	    const [submitting, setSubmitting] = reactExports.useState(false);
 	    const handleSubmitReply = reactExports.useCallback(async () => {
 	        if (!replyText.trim())
@@ -690,6 +699,8 @@
 	            formData.append('TicketID', String(ticketId));
 	            formData.append('Comment', replyText);
 	            formData.append('ParentCommentID', String(comment.id));
+	            if (customerVisible)
+	                formData.append('CustomerVisible', '1');
 	            const response = await apiFetch(`${apiUrl}/add-comment`, {
 	                method: 'POST',
 	                credentials: 'same-origin',
@@ -700,6 +711,7 @@
 	            if (data.success && data.comments) {
 	                onUpdated(data.comments);
 	                setReplyText('');
+	                setCustomerVisible(false);
 	                setReplying(false);
 	            }
 	        }
@@ -709,23 +721,31 @@
 	        finally {
 	            setSubmitting(false);
 	        }
-	    }, [apiUrl, ticketId, comment.id, replyText, onUpdated]);
+	    }, [apiUrl, ticketId, comment.id, replyText, customerVisible, onUpdated]);
 	    return (React.createElement("div", { className: `tb-comment ${depth > 0 ? 'tb-comment--nested' : ''}` },
 	        React.createElement("div", { className: "tb-comment__header" },
 	            React.createElement("span", { className: "tb-comment__author" }, comment.author),
-	            React.createElement("span", { className: "tb-comment__date" }, comment.created)),
+	            React.createElement("span", { className: "tb-comment__date" }, comment.created),
+	            hasCustomers && (React.createElement("span", { className: `tb-comment__badge${comment.customerVisible ? ' tb-comment__badge--customer' : ''}` }, comment.customerVisible ? t('CUSTOMER_VISIBLE') : t('INTERNAL')))),
 	        React.createElement("div", { className: "tb-comment__body" }, comment.comment),
+	        comment.attachments.length > 0 && (React.createElement("ul", { className: "tb-comment__attachments" }, comment.attachments.map((file) => (React.createElement("li", { key: file.id },
+	            React.createElement("a", { href: file.url, target: "_blank", rel: "noopener noreferrer" }, file.name),
+	            " (",
+	            file.size,
+	            ")"))))),
 	        React.createElement("div", { className: "tb-comment__actions" }, depth < 3 && (React.createElement("button", { type: "button", className: "tb-comment__reply-btn", onClick: () => setReplying(!replying) }, replying ? t('CANCEL') : t('REPLY')))),
 	        replying && (React.createElement("div", { className: "tb-comment__reply-form" },
 	            React.createElement("textarea", { value: replyText, onChange: (e) => setReplyText(e.target.value), placeholder: t('REPLY_PLACEHOLDER'), rows: 3 }),
+	            hasCustomers && comment.customerVisible && (React.createElement(CustomerVisibleOption, { checked: customerVisible, onChange: setCustomerVisible })),
 	            React.createElement("button", { type: "button", className: "ticketboard-modal__btn ticketboard-modal__btn--save", onClick: handleSubmitReply, disabled: submitting || !replyText.trim() }, submitting ? t('SENDING') : t('SEND')))),
-	        comment.replies.length > 0 && (React.createElement("div", { className: "tb-comment__replies" }, comment.replies.map((reply) => (React.createElement(CommentItem, { key: reply.id, comment: reply, ticketId: ticketId, apiUrl: apiUrl, depth: depth + 1, onUpdated: onUpdated })))))));
+	        comment.replies.length > 0 && (React.createElement("div", { className: "tb-comment__replies" }, comment.replies.map((reply) => (React.createElement(CommentItem, { key: reply.id, comment: reply, ticketId: ticketId, apiUrl: apiUrl, hasCustomers: hasCustomers, depth: depth + 1, onUpdated: onUpdated })))))));
 	};
 	/**
 	 * Comment section with hierarchical display and new comment form.
 	 */
-	const CommentSection = ({ comments, ticketId, apiUrl, onUpdated }) => {
+	const CommentSection = ({ comments, ticketId, apiUrl, hasCustomers, onUpdated }) => {
 	    const [newComment, setNewComment] = reactExports.useState('');
+	    const [customerVisible, setCustomerVisible] = reactExports.useState(false);
 	    const [submitting, setSubmitting] = reactExports.useState(false);
 	    const handleSubmit = reactExports.useCallback(async () => {
 	        if (!newComment.trim())
@@ -735,6 +755,8 @@
 	            const formData = new FormData();
 	            formData.append('TicketID', String(ticketId));
 	            formData.append('Comment', newComment);
+	            if (customerVisible)
+	                formData.append('CustomerVisible', '1');
 	            const response = await apiFetch(`${apiUrl}/add-comment`, {
 	                method: 'POST',
 	                credentials: 'same-origin',
@@ -745,6 +767,7 @@
 	            if (data.success && data.comments) {
 	                onUpdated(data.comments);
 	                setNewComment('');
+	                setCustomerVisible(false);
 	            }
 	        }
 	        catch (_a) {
@@ -753,7 +776,7 @@
 	        finally {
 	            setSubmitting(false);
 	        }
-	    }, [apiUrl, ticketId, newComment, onUpdated]);
+	    }, [apiUrl, ticketId, newComment, customerVisible, onUpdated]);
 	    return (React.createElement("div", { className: "tb-section" },
 	        React.createElement("h4", { className: "tb-section__title" },
 	            t('COMMENTS'),
@@ -762,9 +785,10 @@
 	            ")"),
 	        React.createElement("div", { className: "tb-comments" },
 	            comments.length === 0 && (React.createElement("p", { className: "tb-section__empty" }, t('NO_COMMENTS'))),
-	            comments.map((comment) => (React.createElement(CommentItem, { key: comment.id, comment: comment, ticketId: ticketId, apiUrl: apiUrl, depth: 0, onUpdated: onUpdated })))),
+	            comments.map((comment) => (React.createElement(CommentItem, { key: comment.id, comment: comment, ticketId: ticketId, apiUrl: apiUrl, hasCustomers: hasCustomers, depth: 0, onUpdated: onUpdated })))),
 	        React.createElement("div", { className: "tb-comment__new" },
 	            React.createElement("textarea", { value: newComment, onChange: (e) => setNewComment(e.target.value), placeholder: t('COMMENT_PLACEHOLDER'), rows: 3 }),
+	            hasCustomers && (React.createElement(CustomerVisibleOption, { checked: customerVisible, onChange: setCustomerVisible })),
 	            React.createElement("button", { type: "button", className: "ticketboard-modal__btn ticketboard-modal__btn--save", onClick: handleSubmit, disabled: submitting || !newComment.trim() }, submitting ? t('SENDING') : t('ADD_COMMENT')))));
 	};
 
@@ -1077,6 +1101,7 @@
 	    const [types, setTypes] = reactExports.useState([]);
 	    const [assignees, setAssignees] = reactExports.useState([]);
 	    const [comments, setComments] = reactExports.useState([]);
+	    const [hasCustomers, setHasCustomers] = reactExports.useState(false);
 	    const [links, setLinks] = reactExports.useState([]);
 	    const [linkTypes, setLinkTypes] = reactExports.useState([]);
 	    const [attachments, setAttachments] = reactExports.useState([]);
@@ -1115,6 +1140,7 @@
 	                    setTypes(data.types || []);
 	                    setAssignees(data.assignees || []);
 	                    setComments(data.comments || []);
+	                    setHasCustomers(Boolean(data.hasCustomers));
 	                    setLinks(data.links || []);
 	                    setLinkTypes(data.linkTypes || []);
 	                    setAttachments(data.attachments || []);
@@ -1269,7 +1295,7 @@
 	                                activityLog.length,
 	                                ")")),
 	                        React.createElement("div", { className: "tb-tabs__panel", role: "tabpanel" },
-	                            activeTab === 'comments' && (React.createElement(CommentSection, { comments: comments, ticketId: ticketId, apiUrl: apiUrl, onUpdated: setComments })),
+	                            activeTab === 'comments' && (React.createElement(CommentSection, { comments: comments, hasCustomers: hasCustomers, ticketId: ticketId, apiUrl: apiUrl, onUpdated: setComments })),
 	                            activeTab === 'activity' && (React.createElement(ActivityLogSection, { entries: activityLog }))))))))));
 	};
 

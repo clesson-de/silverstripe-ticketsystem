@@ -16,13 +16,18 @@ es:
     ACCESS_DENIED: 'El registro solicitado no está disponible o esta operación no está permitida.'
     INVALID_INPUT: 'Los parámetros proporcionados a la herramienta no son válidos.'
 
+  Clesson\TicketSystem\Service\CustomerTicketService:
+    ACCESS_DENIED: 'El ticket no está disponible o esta acción no está permitida.'
+    TOO_MANY_FILES: 'Se pueden adjuntar como máximo {limit} archivos.'
+    UPLOAD_FAILED: 'No se pudo subir el archivo «{name}».'
+
   Clesson\TicketSystem\Service\TicketMcpServer:
     LIST_PROJECTS: 'Mostrar los proyectos accesibles, página por página.'
     LIST_TICKETS: 'Buscar entre los tickets accesibles, página por página.'
     GET_TICKET: 'Leer un ticket con sus comentarios paginados, incluidos los tickets archivados.'
     CREATE_TICKET: 'Crear un ticket en un proyecto accesible.'
     UPDATE_TICKET: 'Actualizar los campos permitidos de un ticket sin cambiar su proyecto.'
-    ADD_COMMENT: 'Añadir un comentario a un ticket no archivado.'
+    ADD_COMMENT: 'Añadir un comentario a un ticket no archivado. Es interno salvo que customerVisible sea true.'
     ASSIGN_TICKET: 'Asignar un ticket a un miembro del proyecto o usar memberId 0 para quitar la asignación.'
 
   Clesson\TicketSystem\Common:
@@ -58,6 +63,7 @@ es:
     TAB_DASHBOARD: 'Panel de control'
     PERMISSION_ADMIN: 'Sistema de tickets — Administrador'
     PERMISSION_USER: 'Sistema de tickets — Usuario'
+    PERMISSION_CUSTOMER: 'Sistema de tickets — Cliente'
     PERMISSION_CATEGORY: 'Sistema de tickets'
 
   Clesson\TicketSystem\Model\Project:
@@ -109,6 +115,7 @@ es:
     LINKS: 'Tickets vinculados'
     COMMENTS: 'Comentarios'
     ATTACHMENTS: 'Archivos adjuntos'
+    ATTACHMENTS_DESCRIPTION: 'Los clientes del proyecto pueden ver estos archivos. Adjunte los archivos internos a un comentario interno.'
     PROGRESS: 'Progreso'
     ARCHIVED_AT: 'Archivado el'
     SELECT_PROJECT: '-- Seleccionar proyecto --'
@@ -117,6 +124,7 @@ es:
     ASSIGNEE_PROJECT_ACCESS_DENIED: 'La persona asignada debe tener acceso a los tickets del proyecto seleccionado.'
     PROJECT_CHANGE_ADMIN_ONLY: 'Solo los administradores del sistema de tickets pueden cambiar el proyecto de un ticket.'
     SOURCE_PROJECT_ACCESS_DENIED: 'Debe tener acceso al proyecto actual del ticket para editarlo.'
+    CUSTOMER_CHANGE_NOT_ALLOWED: 'Los clientes no pueden realizar este cambio.'
     SELECT_TYPE: '-- Seleccionar tipo --'
     CLOSE_NOT_ALLOWED: 'Solo el autor del ticket, un administrador del proyecto o un jefe de proyecto puede cerrar este ticket.'
     STATUS_CHANGE_NOT_ALLOWED: 'El estado solo se puede cambiar después de guardar el ticket.'
@@ -167,6 +175,9 @@ es:
     SINGULARNAME: 'Comentario'
     PLURALNAME: 'Comentarios'
     COMMENT: 'Comentario'
+    CUSTOMER_VISIBLE: 'Visible para el cliente'
+    CUSTOMER_VISIBLE_DESCRIPTION: 'Sin esta opción, solo el equipo del proyecto ve el comentario y sus archivos adjuntos. Las respuestas a un comentario interno son siempre internas.'
+    ATTACHMENTS: 'Archivos adjuntos'
     AUTHOR: 'Autor'
     PARENT_COMMENT: 'En respuesta a'
     REPLIES: 'Respuestas'
@@ -369,6 +380,8 @@ es:
     NO_COMMENTS: 'Todavía no hay comentarios.'
     COMMENT_PLACEHOLDER: 'Añadir un comentario…'
     ADD_COMMENT: 'Añadir comentario'
+    CUSTOMER_VISIBLE: 'Visible para el cliente'
+    INTERNAL: 'Interno'
     REPLY: 'Responder'
     CANCEL: 'Cancelar'
     REPLY_PLACEHOLDER: 'Escribir una respuesta…'

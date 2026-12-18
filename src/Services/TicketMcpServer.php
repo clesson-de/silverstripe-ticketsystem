@@ -99,9 +99,10 @@ class TicketMcpServer
     {
         $builder->addTool(
             handler: [$service, 'addComment'], name: 'add_comment',
-            description: _t(__CLASS__ . '.ADD_COMMENT', 'Add a comment to a non-archived ticket.'),
+            description: _t(__CLASS__ . '.ADD_COMMENT', 'Add a comment to a non-archived ticket. It is internal unless customerVisible is true.'),
             inputSchema: self::objectSchema([
                 'ticketId' => self::idSchema(), 'comment' => self::textSchema(TicketMcpService::MAX_TEXT_LENGTH, 1),
+                'customerVisible' => ['type' => 'boolean', 'default' => false],
             ], ['ticketId', 'comment'])
         );
         $builder->addTool(

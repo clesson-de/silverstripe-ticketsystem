@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Clesson\TicketSystem\Service;
 
 use Clesson\TicketSystem\Model\Ticket;
+use Clesson\TicketSystem\Model\TicketComment;
 use InvalidArgumentException;
 use RuntimeException;
 use SilverStripe\Assets\File;
@@ -66,6 +67,11 @@ final class TicketAssetProtectionMigration
                 Versioned::set_stage($stage);
                 foreach (Ticket::get() as $ticket) {
                     foreach ($ticket->Attachments() as $file) {
+                        $files[(int) $file->ID] = $file;
+                    }
+                }
+                foreach (TicketComment::get() as $comment) {
+                    foreach ($comment->Attachments() as $file) {
                         $files[(int) $file->ID] = $file;
                     }
                 }

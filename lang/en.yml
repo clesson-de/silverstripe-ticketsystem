@@ -16,13 +16,18 @@ en:
     ACCESS_DENIED: 'The requested record is unavailable or this operation is not permitted.'
     INVALID_INPUT: 'The supplied tool input is invalid.'
 
+  Clesson\TicketSystem\Service\CustomerTicketService:
+    ACCESS_DENIED: 'The ticket is not available or this action is not allowed.'
+    TOO_MANY_FILES: 'A maximum of {limit} files can be attached.'
+    UPLOAD_FAILED: 'The file "{name}" could not be uploaded.'
+
   Clesson\TicketSystem\Service\TicketMcpServer:
     LIST_PROJECTS: 'List accessible projects with bounded pagination.'
     LIST_TICKETS: 'Search accessible tickets with bounded pagination.'
     GET_TICKET: 'Read a ticket with paginated comments, including archived tickets.'
     CREATE_TICKET: 'Create a ticket in an accessible project.'
     UPDATE_TICKET: 'Update allowed ticket fields without changing its project.'
-    ADD_COMMENT: 'Add a comment to a non-archived ticket.'
+    ADD_COMMENT: 'Add a comment to a non-archived ticket. It is internal unless customerVisible is true.'
     ASSIGN_TICKET: 'Assign a project member to a ticket, or use memberId 0 to unassign.'
 
   Clesson\TicketSystem\Common:
@@ -58,6 +63,7 @@ en:
     TAB_DASHBOARD: 'Dashboard'
     PERMISSION_ADMIN: 'Ticket system — Administrator'
     PERMISSION_USER: 'Ticket system — User'
+    PERMISSION_CUSTOMER: 'Ticket system — Customer'
     PERMISSION_CATEGORY: 'Ticket system'
 
   Clesson\TicketSystem\Model\Project:
@@ -109,6 +115,7 @@ en:
     LINKS: 'Linked tickets'
     COMMENTS: 'Comments'
     ATTACHMENTS: 'Attachments'
+    ATTACHMENTS_DESCRIPTION: 'Customers of the project can see these files. Attach internal files to an internal comment.'
     PROGRESS: 'Progress'
     ARCHIVED_AT: 'Archived at'
     SELECT_PROJECT: '-- Select project --'
@@ -117,6 +124,7 @@ en:
     ASSIGNEE_PROJECT_ACCESS_DENIED: 'The assignee must have ticket access to the selected project.'
     PROJECT_CHANGE_ADMIN_ONLY: 'Only ticket administrators may change a ticket project.'
     SOURCE_PROJECT_ACCESS_DENIED: 'You must have access to the ticket''s existing project to edit it.'
+    CUSTOMER_CHANGE_NOT_ALLOWED: 'Customers are not allowed to make this change.'
     SELECT_TYPE: '-- Select type --'
     CLOSE_NOT_ALLOWED: 'Only the ticket author, a project admin, or a project lead may close this ticket.'
     STATUS_CHANGE_NOT_ALLOWED: 'The status may only be changed after the ticket has been saved.'
@@ -167,6 +175,9 @@ en:
     SINGULARNAME: 'Comment'
     PLURALNAME: 'Comments'
     COMMENT: 'Comment'
+    CUSTOMER_VISIBLE: 'Visible to the customer'
+    CUSTOMER_VISIBLE_DESCRIPTION: 'Without this option only the project team sees the comment and its attachments. Replies to an internal comment are always internal.'
+    ATTACHMENTS: 'Attachments'
     AUTHOR: 'Author'
     PARENT_COMMENT: 'Reply to'
     REPLIES: 'Replies'
@@ -369,6 +380,8 @@ en:
     NO_COMMENTS: 'No comments yet.'
     COMMENT_PLACEHOLDER: 'Add a comment…'
     ADD_COMMENT: 'Add comment'
+    CUSTOMER_VISIBLE: 'Visible to the customer'
+    INTERNAL: 'Internal'
     REPLY: 'Reply'
     CANCEL: 'Cancel'
     REPLY_PLACEHOLDER: 'Write a reply…'

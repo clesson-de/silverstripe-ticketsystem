@@ -197,18 +197,19 @@ class TicketMcpService
     }
 
     /**
-     * Creates a top-level comment authored by the integration member.
+     * Creates a top-level comment authored by the integration member, internal unless stated otherwise.
      *
      * @package Clesson\TicketSystem
      * @subpackage Service
      */
-    public function addComment(int $ticketId, string $comment): array
+    public function addComment(int $ticketId, string $comment, bool $customerVisible = false): array
     {
-        return $this->asMember(function () use ($ticketId, $comment): array {
+        return $this->asMember(function () use ($ticketId, $comment, $customerVisible): array {
             $ticket = $this->editableTicket($ticketId);
             $this->validateText($comment, self::MAX_TEXT_LENGTH, true);
             $record = TicketComment::create([
                 'TicketID' => (int) $ticket->ID, 'AuthorID' => (int) $this->member->ID, 'Comment' => $comment,
+                'CustomerVisible' => $customerVisible,
             ]);
             if (!$record->canCreate($this->member, ['Parent' => $ticket])) {
                 throw $this->accessDenied();
@@ -581,6 +582,7 @@ class TicketMcpService
             'id' => (int) $comment->ID, 'authorId' => (int) $comment->AuthorID,
             'comment' => $comment->Comment, 'created' => $comment->Created,
             'parentCommentId' => (int) $comment->ParentCommentID,
+            'customerVisible' => (bool) $comment->CustomerVisible,
         ];
     }
 

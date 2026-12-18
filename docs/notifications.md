@@ -53,7 +53,7 @@ In this document, "project leads" means the project members with the role `PROJE
 ### 4. New comment
 
 - **Trigger:** A new `TicketComment` is saved.
-- **Recipients:** Ticket author, assignee and all watchers, except the comment author.
+- **Recipients:** Ticket author, assignee and all watchers, except the comment author. If a customer comments on a ticket without assignee, also the project leads. Customers receive nothing about internal comments.
 - **Setting:** `NotifyOnComment`
 - **Subject:** "New comment on {ticket}"
 - **Location:** `TicketComment::notifyStakeholders()`
@@ -124,6 +124,12 @@ In this document, "project leads" means the project members with the role `PROJE
 - **Setting:** `NotifyOnWorklogReminder`
 - **Subject:** "Work log reminder"
 - **Location:** `TicketReminderEligibility::isWorklogReminder()` and `TicketReminderService::checkWorklogDigests()`
+
+---
+
+## Customers
+
+Members with the project role `CLIENT` only receive notifications 3 (status changed) and 4 (new comment, if it is visible to the customer). All other notifications stay within the team, whatever their settings say.
 
 ---
 

@@ -16,13 +16,18 @@ nl:
     ACCESS_DENIED: 'Het gevraagde record is niet beschikbaar of deze bewerking is niet toegestaan.'
     INVALID_INPUT: 'De opgegeven invoer voor de tool is ongeldig.'
 
+  Clesson\TicketSystem\Service\CustomerTicketService:
+    ACCESS_DENIED: 'Het ticket is niet beschikbaar of deze actie is niet toegestaan.'
+    TOO_MANY_FILES: 'Er kunnen maximaal {limit} bestanden worden bijgevoegd.'
+    UPLOAD_FAILED: 'Het bestand "{name}" kon niet worden geüpload.'
+
   Clesson\TicketSystem\Service\TicketMcpServer:
     LIST_PROJECTS: 'Toegankelijke projecten per pagina weergeven.'
     LIST_TICKETS: 'Toegankelijke tickets per pagina doorzoeken.'
     GET_TICKET: 'Een ticket met opmerkingen per pagina lezen, inclusief gearchiveerde tickets.'
     CREATE_TICKET: 'Een ticket aanmaken in een toegankelijk project.'
     UPDATE_TICKET: 'Toegestane ticketvelden bijwerken zonder het project te wijzigen.'
-    ADD_COMMENT: 'Een opmerking toevoegen aan een niet-gearchiveerd ticket.'
+    ADD_COMMENT: 'Een reactie toevoegen aan een niet-gearchiveerd ticket. De reactie is intern, tenzij customerVisible true is.'
     ASSIGN_TICKET: 'Een projectlid aan een ticket toewijzen, of memberId 0 gebruiken om de toewijzing op te heffen.'
 
   Clesson\TicketSystem\Common:
@@ -58,6 +63,7 @@ nl:
     TAB_DASHBOARD: 'Dashboard'
     PERMISSION_ADMIN: 'Ticketsysteem — Beheerder'
     PERMISSION_USER: 'Ticketsysteem — Gebruiker'
+    PERMISSION_CUSTOMER: 'Ticketsysteem — Klant'
     PERMISSION_CATEGORY: 'Ticketsysteem'
 
   Clesson\TicketSystem\Model\Project:
@@ -109,6 +115,7 @@ nl:
     LINKS: 'Gekoppelde tickets'
     COMMENTS: 'Opmerkingen'
     ATTACHMENTS: 'Bijlagen'
+    ATTACHMENTS_DESCRIPTION: 'Klanten van het project kunnen deze bestanden zien. Voeg interne bestanden toe aan een interne reactie.'
     PROGRESS: 'Voortgang'
     ARCHIVED_AT: 'Gearchiveerd op'
     SELECT_PROJECT: '-- Project selecteren --'
@@ -117,6 +124,7 @@ nl:
     ASSIGNEE_PROJECT_ACCESS_DENIED: 'De toegewezen persoon moet toegang hebben tot de tickets van het geselecteerde project.'
     PROJECT_CHANGE_ADMIN_ONLY: 'Alleen beheerders van het ticketsysteem mogen het project van een ticket wijzigen.'
     SOURCE_PROJECT_ACCESS_DENIED: 'U moet toegang hebben tot het huidige project van het ticket om het te bewerken.'
+    CUSTOMER_CHANGE_NOT_ALLOWED: 'Klanten mogen deze wijziging niet aanbrengen.'
     SELECT_TYPE: '-- Type selecteren --'
     CLOSE_NOT_ALLOWED: 'Alleen de auteur van het ticket, een projectbeheerder of een projectleider mag dit ticket sluiten.'
     STATUS_CHANGE_NOT_ALLOWED: 'De status kan pas worden gewijzigd nadat het ticket is opgeslagen.'
@@ -167,6 +175,9 @@ nl:
     SINGULARNAME: 'Opmerking'
     PLURALNAME: 'Opmerkingen'
     COMMENT: 'Opmerking'
+    CUSTOMER_VISIBLE: 'Zichtbaar voor de klant'
+    CUSTOMER_VISIBLE_DESCRIPTION: 'Zonder deze optie ziet alleen het projectteam de reactie en de bijlagen. Antwoorden op een interne reactie zijn altijd intern.'
+    ATTACHMENTS: 'Bijlagen'
     AUTHOR: 'Auteur'
     PARENT_COMMENT: 'Antwoord op'
     REPLIES: 'Antwoorden'
@@ -369,6 +380,8 @@ nl:
     NO_COMMENTS: 'Nog geen opmerkingen.'
     COMMENT_PLACEHOLDER: 'Een opmerking toevoegen…'
     ADD_COMMENT: 'Opmerking toevoegen'
+    CUSTOMER_VISIBLE: 'Zichtbaar voor de klant'
+    INTERNAL: 'Intern'
     REPLY: 'Beantwoorden'
     CANCEL: 'Annuleren'
     REPLY_PLACEHOLDER: 'Schrijf een antwoord…'

@@ -11,7 +11,7 @@
 <table width="100%" cellpadding="0" cellspacing="0">
     <tr>
         <td style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:14px;line-height:1.6;color:#333;">
-            $Body.RAW
+            $Body
         </td>
     </tr>
 </table>

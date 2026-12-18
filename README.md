@@ -12,7 +12,8 @@ A project-based ticket management system for Silverstripe CMS, similar to Jira.
 - **Time estimates** in human-readable format (e.g. `4d 5h 30m`, `2w 3d`)
 - **Ticket linking** with typed relationships (relates to, blocks, duplicates, parent/child)
 - **File attachments** per ticket
-- **Permission-based access control** — Ticket Admin and Ticket User roles
+- **Permission-based access control** — Ticket Admin, Ticket User and Ticket Customer
+- **Customer access** — customers see, create and comment on tickets of their projects; internal comments stay within the team
 - **Auto-generated ticket numbers** based on project key
 - **Notifications** — configurable notification service with pluggable backends
 
@@ -111,12 +112,12 @@ The Ticketboard frontend communicates with the backend via JSON endpoints under 
 | `/ticketboard-api/update` | POST | Save ticket changes from the modal |
 | `/ticketboard-api/projects` | GET | List projects available to the current user |
 | `/ticketboard-api/search-tickets` | GET | Search accessible tickets for linking |
-| `/ticketboard-api/add-comment` | POST | Add a comment or reply |
+| `/ticketboard-api/add-comment` | POST | Add a comment or reply; internal unless `CustomerVisible=1` |
 | `/ticketboard-api/upload-attachment` | POST | Upload an attachment to a ticket |
 | `/ticketboard-api/add-link` | POST | Link two tickets |
 | `/ticketboard-api/remove-link` | POST | Remove a ticket link |
 
-All endpoints require an authenticated user with `TICKET_USER`, `TICKET_ADMIN`, or Silverstripe `ADMIN`. Ordinary users also need membership in the relevant project; administrators can access all projects.
+All endpoints require an authenticated user with `TICKET_USER`, `TICKET_ADMIN`, or Silverstripe `ADMIN`. Ordinary users also need membership in the relevant project; administrators can access all projects. Customers have no access to this API.
 
 ## Configuration
 
@@ -225,7 +226,7 @@ administration as a workaround.
 | `get_ticket` | Required `ticketId`; includes a chronological comment page, `commentsTotal`, `commentsOffset`; optional `commentsLimit` (default/maximum 100), `commentsOffset` (default 0) |
 | `create_ticket` | Required `projectId` and `fields` object with `Summary`; creates in an accessible project |
 | `update_ticket` | Required `ticketId` and `fields` object; updates only the allowlisted fields below |
-| `add_comment` | Required `ticketId`, `comment`; adds a top-level comment to a non-archived ticket |
+| `add_comment` | Required `ticketId`, `comment`; adds a top-level comment to a non-archived ticket; optional `customerVisible` (default `false`: internal) |
 | `assign_ticket` | Required `ticketId`, `memberId`; `0` unassigns, otherwise requires that member's project membership and ticket access |
 
 For list tools, advance `offset` by the returned count until a short/empty page.
@@ -262,9 +263,39 @@ MCP credentials and transport settings are configured separately as described ab
 |---|---|
 | `TICKET_ADMIN` | Global ticket-system access and administration (including project creation, membership, types, deletion, and project reassignment) |
 | `TICKET_USER` | Ticket-system access; users must also be members of each project they access |
+| `TICKET_CUSTOMER` | Customer access to projects in which the member has the role **Client**; no CMS, board or API access |
 | `ADMIN` | Silverstripe administrator; global ticket-system access |
 
 Every ticket, project, and related record/API operation requires a global ticket permission. Ordinary users also need membership in the relevant project; `TICKET_ADMIN` and `ADMIN` can access all projects without project membership. Ticket attachments are served as protected assets and are checked against current project access, including on downloads from previously authorized sessions. A ticket's project cannot be changed by ordinary users.
+
+### Customer access
+
+A customer is a member with the project role **Client** and the permission `TICKET_CUSTOMER` (or `TICKET_USER`). The role outweighs any other role in the same project. Customers are outside the team boundary: ticketboard, CMS, MCP, work logs, ticket links, the activity log and assignment are closed to them, and new features stay closed until they are opened in `TicketAccessPolicy`.
+
+| Customers may | Condition |
+|---|---|
+| Read tickets and their attachments | Tickets of their projects that are not archived |
+| Read comments and their attachments | Only comments marked **Visible to the customer** |
+| Create tickets and comments, attach files | In their projects |
+| Edit texts | Their own; ticket texts until the ticket is done |
+| Approve or send back | Ticket is in review |
+| Reopen | Ticket is done or closed |
+| Close | Their own tickets |
+
+Comments are **internal by default**, including all comments written before this feature existed. Replies to an internal comment are always internal. Texts from customers are stored as plain text, because the board shows descriptions as HTML.
+
+The module has no customer interface. A website builds its portal on `Clesson\TicketSystem\Service\CustomerTicketService`, which acts for the current user:
+
+```php
+$service = CustomerTicketService::create();
+$ticket = $service->createTicket($projectID, 'Contact form', 'No e-mail arrives.');
+$service->addComment($ticket, 'It works again.', 0, $uploads);
+$comments = $service->getComments($ticket); // without internal comments
+```
+
+Never output `$ticket->Comments()` or a whole ticket record in a portal: work logs, estimates and internal comments belong to the team. Every customer of a project sees **all** of its tickets, so keep internal tickets in a separate project.
+
+**Upgrading:** members with the role **Client** lose access to the board and the CMS ticket lists. Give them another role if they belong to the team. The notification e-mail now escapes its text; HTML in custom translations of the message bodies is shown as text.
 
 The reminder task must run as a technical member with `TICKET_ADMIN` or `ADMIN`. Configure its email in project config:
 

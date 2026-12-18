@@ -467,11 +467,35 @@
   font-size: 0.8rem;
   color: #6c757d;
 }
+.tb-comment__badge {
+  padding: 0.1rem 0.5rem;
+  border-radius: 3px;
+  background: #e9ecef;
+  font-size: 0.75rem;
+  color: #495057;
+}
+.tb-comment__badge--customer {
+  background: #d1e7dd;
+  color: #0a3622;
+}
 .tb-comment__body {
   font-size: 1rem;
   line-height: 1.5;
   color: #333;
   white-space: pre-wrap;
+}
+.tb-comment__attachments {
+  margin: 0.4rem 0 0;
+  padding-left: 1.25rem;
+  font-size: 0.85rem;
+}
+.tb-comment__visibility {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  color: #495057;
+  cursor: pointer;
 }
 .tb-comment__actions {
   margin-top: 0.4rem;

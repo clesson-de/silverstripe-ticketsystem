@@ -9,6 +9,7 @@ use Clesson\TicketSystem\Constant\TicketPriority;
 use Clesson\TicketSystem\Constant\TicketStatus;
 use Clesson\TicketSystem\Constant\TicketType;
 use Clesson\TicketSystem\Helper\TimeEstimateHelper;
+use Clesson\TicketSystem\Service\CustomerTicketPolicy;
 use Clesson\TicketSystem\Service\NotificationFacade;
 use Clesson\TicketSystem\Service\TicketReminderStateService;
 use Clesson\TicketSystem\Service\TicketAttachmentProtectionService;
@@ -33,7 +34,6 @@ use SilverStripe\ORM\FieldType\DBDatetime;
 use SilverStripe\ORM\HasManyList;
 use SilverStripe\ORM\ManyManyList;
 use SilverStripe\ORM\Relation;
-use SilverStripe\ORM\RelationList;
 use SilverStripe\Model\List\ArrayList;
 use SilverStripe\Core\Validation\ValidationResult;
 use SilverStripe\Security\Member;
@@ -253,19 +253,7 @@ class Ticket extends DataObject
      */
     public function Attachments(): Relation
     {
-        /** @var Relation<File> $attachments */
-        $attachments = $this->getManyManyComponents('Attachments');
-        if ($attachments instanceof RelationList) {
-            $attachments->addCallbacks()->add(static function (RelationList $list, mixed $item): void {
-                $file = $item instanceof File
-                    ? $item
-                    : (is_numeric($item) ? $list->byID((int) $item) : null);
-                if ($file instanceof File && $file->isInDB()) {
-                    (new TicketAttachmentProtectionService())->protect($file);
-                }
-            });
-        }
-        return $attachments;
+        return (new TicketAttachmentProtectionService())->protectOnAdd($this->getManyManyComponents('Attachments'));
     }
 
     /**
@@ -348,6 +336,7 @@ class Ticket extends DataObject
     public function validate(): ValidationResult
     {
         $result = parent::validate();
+        $isCustomer = CustomerTicketPolicy::isCustomerWrite($this);
 
         if (!$this->Summary) {
             $result->addError(_t(
@@ -368,7 +357,7 @@ class Ticket extends DataObject
                 __CLASS__ . '.PROJECT_INVALID',
                 'The selected project does not exist.'
             ));
-        } elseif (!TicketAccessPolicy::canAccessProject((int) $this->ProjectID)) {
+        } elseif (!$isCustomer && !TicketAccessPolicy::canAccessProject((int) $this->ProjectID)) {
             $result->addError(_t(
                 __CLASS__ . '.PROJECT_ACCESS_DENIED',
                 'You must be a member of the selected project to create or move tickets there.'
@@ -408,7 +397,14 @@ class Ticket extends DataObject
             ));
         }
 
-        if ($this->isInDB() && !TicketAccessPolicy::canEditTicket($this)) {
+        if ($isCustomer && !CustomerTicketPolicy::allowsTicketWrite($this)) {
+            $result->addError(_t(
+                __CLASS__ . '.CUSTOMER_CHANGE_NOT_ALLOWED',
+                'Customers are not allowed to make this change.'
+            ));
+        }
+
+        if ($this->isInDB() && !$isCustomer && !TicketAccessPolicy::canEditTicket($this)) {
             $result->addError(_t(
                 __CLASS__ . '.SOURCE_PROJECT_ACCESS_DENIED',
                 'You must have access to the ticket\'s existing project to edit it.'
@@ -851,6 +847,7 @@ class Ticket extends DataObject
             $this->fieldLabel('Assignee'),
             ProjectMember::get()
                 ->filter('ProjectID', $this->ProjectID)
+                ->exclude('Role', ProjectRole::CLIENT)
                 ->map('MemberID', 'Member.Name')
         )->setEmptyString(_t(__CLASS__ . '.SELECT_ASSIGNEE', '-- Select assignee --'));
 
@@ -934,6 +931,10 @@ class Ticket extends DataObject
             /** @var UploadField $attachmentsField */
             $attachmentsField = UploadField::create('Attachments', $this->fieldLabel('Attachments'));
             $attachmentsField->setFolderName('TicketSystem/Attachments/' . $this->TicketNumber);
+            $attachmentsField->setDescription(_t(
+                __CLASS__ . '.ATTACHMENTS_DESCRIPTION',
+                'Customers of the project can see these files. Attach internal files to an internal comment.'
+            ));
 
             $fields->addFieldToTab(
                 'Root.' . _t(__CLASS__ . '.TAB_ATTACHMENTS', 'Attachments'),
@@ -1038,7 +1039,7 @@ class Ticket extends DataObject
     }
 
     /**
-     * Ticket users and ticket admins may create tickets.
+     * Ticket users and ticket admins may create tickets. Customers use CustomerTicketService.
      *
      * @param mixed $member
      * @return bool
@@ -1050,7 +1051,7 @@ class Ticket extends DataObject
 
     /**
      * Ticket users may edit tickets in their persisted source project; admins have global access.
-     * Archived tickets cannot be edited.
+     * Archived tickets cannot be edited. Customers use CustomerTicketService.
      *
      * @param mixed $member
      * @return bool
@@ -1094,14 +1095,14 @@ class Ticket extends DataObject
     }
 
     /**
-     * Any ticket user or admin may view tickets.
+     * The project team, ticket administrators and customers of the project may view tickets.
      *
      * @param mixed $member
      * @return bool
      */
     public function canView($member = null): bool
     {
-        return TicketAccessPolicy::canAccessTicket($this, $member);
+        return TicketAccessPolicy::canViewTicket($this, $member);
     }
 
     /**
@@ -1119,7 +1120,7 @@ class Ticket extends DataObject
             return false;
         }
 
-        if (!TicketAccessPolicy::canAccessTicket($this, $currentUser)) {
+        if (!TicketAccessPolicy::canViewTicket($this, $currentUser)) {
             return false;
         }
 

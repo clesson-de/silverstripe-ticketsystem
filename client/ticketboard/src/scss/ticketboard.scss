@@ -543,11 +543,39 @@
         color: #6c757d;
     }
 
+    &__badge {
+        padding: 0.1rem 0.5rem;
+        border-radius: 3px;
+        background: #e9ecef;
+        font-size: 0.75rem;
+        color: #495057;
+
+        &--customer {
+            background: #d1e7dd;
+            color: #0a3622;
+        }
+    }
+
     &__body {
         font-size: 1rem;
         line-height: 1.5;
         color: #333;
         white-space: pre-wrap;
+    }
+
+    &__attachments {
+        margin: 0.4rem 0 0;
+        padding-left: 1.25rem;
+        font-size: 0.85rem;
+    }
+
+    &__visibility {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        font-size: 0.85rem;
+        color: #495057;
+        cursor: pointer;
     }
 
     &__actions {

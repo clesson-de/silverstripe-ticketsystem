@@ -38,8 +38,8 @@ class TicketNotificationPolicy
             if (
                 !$recipient instanceof Member
                 || isset($seen[$recipient->ID])
-                || !TicketAccessPolicy::canNotify($ticket, $recipient)
-                || ($relatedTicket && !TicketAccessPolicy::canNotify($relatedTicket, $recipient))
+                || !TicketAccessPolicy::canNotify($ticket, $recipient, $preference)
+                || ($relatedTicket && !TicketAccessPolicy::canNotify($relatedTicket, $recipient, $preference))
                 || !self::hasPreference($ticket, $recipient, $preference)
             ) {
                 continue;

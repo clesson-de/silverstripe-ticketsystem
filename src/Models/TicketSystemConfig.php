@@ -366,6 +366,10 @@ class TicketSystemConfig extends DataObject implements PermissionProvider
                 'name'     => _t(__CLASS__ . '.PERMISSION_USER', 'Ticket system — User'),
                 'category' => _t(__CLASS__ . '.PERMISSION_CATEGORY', 'Ticket system'),
             ],
+            TicketPermission::CUSTOMER => [
+                'name'     => _t(__CLASS__ . '.PERMISSION_CUSTOMER', 'Ticket system — Customer'),
+                'category' => _t(__CLASS__ . '.PERMISSION_CATEGORY', 'Ticket system'),
+            ],
         ];
     }
 

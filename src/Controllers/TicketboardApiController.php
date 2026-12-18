@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Clesson\TicketSystem\Controller;
 
+use Clesson\TicketSystem\Constant\ProjectRole;
 use Clesson\TicketSystem\Constant\TicketLinkType;
 use Clesson\TicketSystem\Constant\TicketPriority;
 use Clesson\TicketSystem\Constant\TicketStatus;
@@ -258,6 +259,7 @@ class TicketboardApiController extends Controller
             'types' => $types,
             'assignees' => $assignees,
             'linkTypes' => $linkTypes,
+            'hasCustomers' => $this->hasCustomers($ticket),
             'comments' => $this->buildCommentTree($ticket),
             'links' => $this->buildLinks($ticket),
             'attachments' => $this->buildAttachments($ticket),
@@ -341,6 +343,7 @@ class TicketboardApiController extends Controller
         $ticketId = (int) ($request->postVar('TicketID') ?? 0);
         $commentText = (string) ($request->postVar('Comment') ?? '');
         $parentCommentId = (int) ($request->postVar('ParentCommentID') ?? 0);
+        $customerVisible = (bool) ($request->postVar('CustomerVisible') ?? false);
 
         if (!$ticketId || !$commentText) {
             return $this->jsonResponse(['success' => false, 'message' => _t(__CLASS__ . '.MISSING_PARAMETERS', 'Missing parameters.')]);
@@ -359,6 +362,7 @@ class TicketboardApiController extends Controller
         $comment = TicketComment::create();
         $comment->Comment = $commentText;
         $comment->TicketID = $ticketId;
+        $comment->CustomerVisible = $customerVisible;
 
         if ($parentCommentId > 0) {
             $comment->ParentCommentID = $parentCommentId;
@@ -474,6 +478,8 @@ class TicketboardApiController extends Controller
             'id' => $comment->ID,
             'author' => $comment->Author()?->getName() ?? _t(TicketComment::class . '.UNKNOWN_AUTHOR', 'Unknown'),
             'comment' => (string) $comment->Comment,
+            'customerVisible' => (bool) $comment->CustomerVisible,
+            'attachments' => $this->buildAttachments($comment),
             'created' => $comment->dbObject('Created')->Ago(),
             'replies' => $replies,
         ];
@@ -509,16 +515,27 @@ class TicketboardApiController extends Controller
     }
 
     /**
-     * Builds the attachments array for a ticket.
+     * Determines whether customers take part in the ticket's project.
      *
      * @param Ticket $ticket
+     * @return bool
+     */
+    private function hasCustomers(Ticket $ticket): bool
+    {
+        return ProjectMember::get()->filter(['ProjectID' => $ticket->ProjectID, 'Role' => ProjectRole::CLIENT])->exists();
+    }
+
+    /**
+     * Builds the attachments array for a ticket or comment.
+     *
+     * @param Ticket|TicketComment $record
      * @return array<int, array<string, mixed>>
      */
-    private function buildAttachments(Ticket $ticket): array
+    private function buildAttachments(Ticket|TicketComment $record): array
     {
         $result = [];
 
-        foreach ($ticket->Attachments() as $file) {
+        foreach ($record->Attachments() as $file) {
             /** @var File $file */
             $result[] = [
                 'id' => $file->ID,
@@ -545,7 +562,9 @@ class TicketboardApiController extends Controller
             return $result;
         }
 
-        $memberships = ProjectMember::get()->filter(['ProjectID' => $ticket->ProjectID]);
+        $memberships = ProjectMember::get()
+            ->filter('ProjectID', $ticket->ProjectID)
+            ->exclude('Role', ProjectRole::CLIENT);
 
         foreach ($memberships as $membership) {
             /** @var ProjectMember $membership */

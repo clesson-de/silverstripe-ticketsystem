@@ -43,6 +43,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({ ticketId, apiUrl, onCl
     const [types, setTypes] = useState<SelectOption[]>([]);
     const [assignees, setAssignees] = useState<SelectOption[]>([]);
     const [comments, setComments] = useState<Comment[]>([]);
+    const [hasCustomers, setHasCustomers] = useState(false);
     const [links, setLinks] = useState<TicketLink[]>([]);
     const [linkTypes, setLinkTypes] = useState<SelectOption[]>([]);
     const [attachments, setAttachments] = useState<Attachment[]>([]);
@@ -86,6 +87,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({ ticketId, apiUrl, onCl
                     setTypes(data.types || []);
                     setAssignees(data.assignees || []);
                     setComments(data.comments || []);
+                    setHasCustomers(Boolean(data.hasCustomers));
                     setLinks(data.links || []);
                     setLinkTypes(data.linkTypes || []);
                     setAttachments(data.attachments || []);
@@ -378,6 +380,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({ ticketId, apiUrl, onCl
                                     {activeTab === 'comments' && (
                                         <CommentSection
                                             comments={comments}
+                                            hasCustomers={hasCustomers}
                                             ticketId={ticketId}
                                             apiUrl={apiUrl}
                                             onUpdated={setComments}

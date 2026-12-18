@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Clesson\TicketSystem\Extension;
 
 use Clesson\TicketSystem\Model\Ticket;
+use Clesson\TicketSystem\Model\TicketComment;
 use Clesson\TicketSystem\Service\TicketAccessPolicy;
 use Clesson\TicketSystem\Service\TicketAttachmentProtectionService;
 use SilverStripe\Assets\File;
 use SilverStripe\Core\Extension;
 use SilverStripe\Forms\FieldList;
+use SilverStripe\ORM\DataList;
 use SilverStripe\ORM\DataObject;
 use SilverStripe\ORM\Queries\SQLSelect;
 use SilverStripe\Security\Member;
@@ -96,6 +98,7 @@ class TicketAttachmentExtension extends Extension
     /**
      * Checks ticket access for this file regardless of the stage its marker was read from.
      * Administrators may always access protected files, including detached ones without a ticket.
+     * Customers cannot access files that are only attached to internal comments.
      *
      * @param Member|null $member
      * @return bool
@@ -109,30 +112,46 @@ class TicketAttachmentExtension extends Extension
         if (TicketAccessPolicy::isAdministrator($member)) {
             return true;
         }
-        $ticketIDs = $this->getAttachedTicketIDs((int) $file->ID);
-        if (!$ticketIDs) {
-            return false;
-        }
-        return TicketAccessPolicy::accessibleTickets($member)
-            ->filter('ID', $ticketIDs)
-            ->exists();
+        $ticketIDs = $this->getAttachedIDs(Ticket::class, (int) $file->ID);
+        $comments = TicketComment::get()->filter('ID', $this->getAttachedIDs(TicketComment::class, (int) $file->ID) ?: 0);
+
+        return $this->containsAny(
+            TicketAccessPolicy::accessibleTickets($member),
+            array_merge($ticketIDs, $comments->column('TicketID'))
+        ) || $this->containsAny(
+            TicketAccessPolicy::customerTickets($member),
+            array_merge($ticketIDs, $comments->filter('CustomerVisible', true)->column('TicketID'))
+        );
     }
 
     /**
-     * Reads ticket links from the join table so the ambient File reading stage cannot hide them.
+     * Determines whether the list contains at least one of the tickets.
      *
+     * @param DataList<Ticket> $tickets
+     * @param array<int> $ticketIDs
+     * @return bool
+     */
+    private function containsAny(DataList $tickets, array $ticketIDs): bool
+    {
+        return $ticketIDs && $tickets->filter('ID', $ticketIDs)->exists();
+    }
+
+    /**
+     * Reads the owners from the join table so the ambient File reading stage cannot hide them.
+     *
+     * @param class-string<DataObject> $ownerClass
      * @param int $fileID
      * @return list<int>
      */
-    private function getAttachedTicketIDs(int $fileID): array
+    private function getAttachedIDs(string $ownerClass, int $fileID): array
     {
-        $component = DataObject::getSchema()->manyManyComponent(Ticket::class, 'Attachments');
-        $ticketIDs = SQLSelect::create(
+        $component = DataObject::getSchema()->manyManyComponent($ownerClass, 'Attachments');
+        $ids = SQLSelect::create(
             sprintf('"%s"', $component['parentField']),
             sprintf('"%s"', $component['join']),
             [sprintf('"%s" = ?', $component['childField']) => $fileID]
         )->execute()->column();
 
-        return array_values(array_unique(array_map('intval', $ticketIDs)));
+        return array_values(array_unique(array_map('intval', $ids)));
     }
 }

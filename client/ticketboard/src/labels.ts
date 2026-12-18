@@ -29,6 +29,8 @@ const FALLBACKS = {
     NO_COMMENTS: 'No comments yet.',
     COMMENT_PLACEHOLDER: 'Add a comment…',
     ADD_COMMENT: 'Add comment',
+    CUSTOMER_VISIBLE: 'Visible to the customer',
+    INTERNAL: 'Internal',
     REPLY: 'Reply',
     CANCEL: 'Cancel',
     REPLY_PLACEHOLDER: 'Write a reply…',
