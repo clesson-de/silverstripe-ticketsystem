@@ -31,11 +31,6 @@ class TicketReminderTask extends BuildTask
     /**
      * @inheritdoc
      */
-    private static string $segment = 'Clesson-TicketSystem-Tasks-TicketReminderTask';
-
-    /**
-     * @inheritdoc
-     */
     protected string $title = 'Ticket System: Reminder notifications';
 
     /**

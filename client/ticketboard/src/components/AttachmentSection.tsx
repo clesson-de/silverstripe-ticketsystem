@@ -1,4 +1,6 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
+import { apiFetch } from '../api';
+import { t } from '../labels';
 import { Attachment, ApiResponse } from '../types';
 
 interface AttachmentSectionProps {
@@ -37,7 +39,7 @@ export const AttachmentSection: React.FC<AttachmentSectionProps> = ({
                     formData.append('Files[]', files[i]);
                 }
 
-                const response = await fetch(`${apiUrl}/upload-attachment`, {
+                const response = await apiFetch(`${apiUrl}/upload-attachment`, {
                     method: 'POST',
                     credentials: 'same-origin',
                     body: formData,
@@ -106,13 +108,13 @@ export const AttachmentSection: React.FC<AttachmentSectionProps> = ({
     return (
         <div className="tb-section">
             <h4 className="tb-section__title">
-                Attachments ({attachments.length})
-                {uploading && <span className="tb-attachments__uploading"> — Uploading…</span>}
+                {t('ATTACHMENTS')} ({attachments.length})
+                {uploading && <span className="tb-attachments__uploading"> — {t('UPLOADING')}</span>}
             </h4>
 
             {attachments.length === 0 && !dragOver && (
                 <p className="tb-section__empty">
-                    Keine Anhänge — Dateien ins Fenster ziehen zum Hochladen.
+                    {t('NO_ATTACHMENTS')}
                 </p>
             )}
 
@@ -135,7 +137,7 @@ export const AttachmentSection: React.FC<AttachmentSectionProps> = ({
             )}
 
             {dragOver && (
-                <div className="tb-attachments__dropzone">Zum Hochladen loslassen…</div>
+                <div className="tb-attachments__dropzone">{t('DROP_FILES')}</div>
             )}
         </div>
     );

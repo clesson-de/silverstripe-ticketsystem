@@ -83,7 +83,7 @@ class GridFieldConfig_MembersInProject extends GridFieldConfig
         $dataColumns = GridFieldDataColumns::create();
         $dataColumns->setDisplayFields([
             'Created' => [
-                'title'    => _t(ProjectMember::class . '.ADDED_AT', 'Added'),
+                'title'    => _t(ProjectMember::class . '.ADDED_AT', 'Added at'),
                 'callback' => static function ($record, $column, $grid) {
                     return DBField::create_field('DBDatetime', $record->Created);
                 },

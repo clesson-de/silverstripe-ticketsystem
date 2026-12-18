@@ -22,6 +22,7 @@ use SilverStripe\Control\HTTPRequest;
 use SilverStripe\Control\HTTPResponse;
 use SilverStripe\Control\HTTPResponse_Exception;
 use SilverStripe\Core\Validation\ValidationException;
+use SilverStripe\i18n\i18n;
 
 /**
  * API controller for the frontend ticketboard component.
@@ -33,6 +34,9 @@ use SilverStripe\Core\Validation\ValidationException;
  */
 class TicketboardApiController extends Controller
 {
+    /** Request header with the locale of the page that shows the board. */
+    public const LOCALE_HEADER = 'X-Ticketboard-Locale';
+
     /**
      * @config
      */
@@ -73,14 +77,30 @@ class TicketboardApiController extends Controller
     protected function init(): void
     {
         parent::init();
+        $this->applyRequestLocale();
 
         if (!TicketAccessPolicy::hasTicketPermission()) {
             $response = HTTPResponse::create();
             $response->setStatusCode(403);
             $response->addHeader('Content-Type', 'application/json; charset=utf-8');
-            $response->setBody(json_encode(['success' => false, 'auth' => false, 'message' => 'Not logged in.']));
+            $response->setBody(json_encode(['success' => false, 'auth' => false, 'message' => _t(__CLASS__ . '.NOT_LOGGED_IN', 'Not logged in.')]));
 
             throw new HTTPResponse_Exception($response, 403);
+        }
+    }
+
+    /**
+     * Answers in the language of the page that shows the board.
+     *
+     * The API route has no page, so on multilingual sites it would use the default locale.
+     *
+     * @return void
+     */
+    private function applyRequestLocale(): void
+    {
+        $locale = (string) $this->getRequest()->getHeader(self::LOCALE_HEADER);
+        if (preg_match('/^[a-z]{2,3}([_-][A-Za-z0-9]{2,8})*$/D', $locale)) {
+            i18n::set_locale($locale);
         }
     }
 
@@ -117,11 +137,11 @@ class TicketboardApiController extends Controller
         $projectId = (int) ($request->getVar('projectId') ?? 0);
 
         if ($projectId <= 0) {
-            return $this->jsonResponse(['success' => false, 'message' => 'A project must be selected.']);
+            return $this->jsonResponse(['success' => false, 'message' => _t(__CLASS__ . '.PROJECT_REQUIRED', 'A project must be selected.')]);
         }
 
         if (!TicketAccessPolicy::canAccessProject($projectId)) {
-            return $this->jsonResponse(['success' => false, 'message' => 'Project not found.'], 403);
+            return $this->jsonResponse(['success' => false, 'message' => _t(__CLASS__ . '.PROJECT_NOT_FOUND', 'Project not found.')], 403);
         }
 
         $statuses = [
@@ -157,23 +177,23 @@ class TicketboardApiController extends Controller
         $newStatus = (string) ($request->postVar('NewStatus') ?? '');
 
         if (!$ticketId || !$newStatus) {
-            return $this->jsonResponse(['success' => false, 'message' => 'Missing parameters.']);
+            return $this->jsonResponse(['success' => false, 'message' => _t(__CLASS__ . '.MISSING_PARAMETERS', 'Missing parameters.')]);
         }
 
         $validStatuses = array_keys(TicketStatus::options());
 
         if (!in_array($newStatus, $validStatuses, true)) {
-            return $this->jsonResponse(['success' => false, 'message' => 'Invalid status.']);
+            return $this->jsonResponse(['success' => false, 'message' => _t(__CLASS__ . '.INVALID_STATUS', 'Invalid status.')]);
         }
 
         $ticket = TicketAccessPolicy::accessibleTickets()->byID($ticketId);
 
         if (!$ticket) {
-            return $this->jsonResponse(['success' => false, 'message' => 'Ticket not found.'], 403);
+            return $this->jsonResponse(['success' => false, 'message' => _t(__CLASS__ . '.TICKET_NOT_FOUND', 'Ticket not found.')], 403);
         }
 
         if (!$ticket->canEdit()) {
-            return $this->jsonResponse(['success' => false, 'message' => 'No permission.'], 403);
+            return $this->jsonResponse(['success' => false, 'message' => _t(__CLASS__ . '.NO_PERMISSION', 'No permission.')], 403);
         }
 
         $ticket->Status = $newStatus;
@@ -193,17 +213,17 @@ class TicketboardApiController extends Controller
         $ticketId = (int) ($request->getVar('ticketId') ?? 0);
 
         if (!$ticketId) {
-            return $this->jsonResponse(['success' => false, 'message' => 'Missing ticket ID.']);
+            return $this->jsonResponse(['success' => false, 'message' => _t(__CLASS__ . '.MISSING_TICKET_ID', 'Missing ticket ID.')]);
         }
 
         $ticket = TicketAccessPolicy::accessibleTickets()->byID($ticketId);
 
         if (!$ticket) {
-            return $this->jsonResponse(['success' => false, 'message' => 'Ticket not found.'], 403);
+            return $this->jsonResponse(['success' => false, 'message' => _t(__CLASS__ . '.TICKET_NOT_FOUND', 'Ticket not found.')], 403);
         }
 
         if (!$ticket->canEdit()) {
-            return $this->jsonResponse(['success' => false, 'message' => 'No permission.'], 403);
+            return $this->jsonResponse(['success' => false, 'message' => _t(__CLASS__ . '.NO_PERMISSION', 'No permission.')], 403);
         }
 
         $priorities = [];
@@ -256,17 +276,17 @@ class TicketboardApiController extends Controller
         $ticketId = (int) ($request->postVar('TicketID') ?? 0);
 
         if (!$ticketId) {
-            return $this->jsonResponse(['success' => false, 'message' => 'Missing ticket ID.']);
+            return $this->jsonResponse(['success' => false, 'message' => _t(__CLASS__ . '.MISSING_TICKET_ID', 'Missing ticket ID.')]);
         }
 
         $ticket = TicketAccessPolicy::accessibleTickets()->byID($ticketId);
 
         if (!$ticket) {
-            return $this->jsonResponse(['success' => false, 'message' => 'Ticket not found.'], 403);
+            return $this->jsonResponse(['success' => false, 'message' => _t(__CLASS__ . '.TICKET_NOT_FOUND', 'Ticket not found.')], 403);
         }
 
         if (!$ticket->canEdit()) {
-            return $this->jsonResponse(['success' => false, 'message' => 'No permission.'], 403);
+            return $this->jsonResponse(['success' => false, 'message' => _t(__CLASS__ . '.NO_PERMISSION', 'No permission.')], 403);
         }
 
         $summary = (string) ($request->postVar('Summary') ?? '');
@@ -276,17 +296,17 @@ class TicketboardApiController extends Controller
         $assigneeId = (int) ($request->postVar('AssigneeID') ?? 0);
 
         if (!$summary) {
-            return $this->jsonResponse(['success' => false, 'message' => 'Summary is required.']);
+            return $this->jsonResponse(['success' => false, 'message' => _t(__CLASS__ . '.SUMMARY_REQUIRED', 'Summary is required.')]);
         }
 
         $validPriorities = array_keys(TicketPriority::options());
         if ($priority && $priority !== $ticket->Priority && !in_array($priority, $validPriorities, true)) {
-            return $this->jsonResponse(['success' => false, 'message' => 'Invalid priority.']);
+            return $this->jsonResponse(['success' => false, 'message' => _t(__CLASS__ . '.INVALID_PRIORITY', 'Invalid priority.')]);
         }
 
         $validTypes = array_keys(TicketType::options());
         if ($ticketType && $ticketType !== $ticket->TicketType && !in_array($ticketType, $validTypes, true)) {
-            return $this->jsonResponse(['success' => false, 'message' => 'Invalid type.']);
+            return $this->jsonResponse(['success' => false, 'message' => _t(__CLASS__ . '.INVALID_TYPE', 'Invalid type.')]);
         }
 
         $ticket->Summary = $summary;
@@ -323,17 +343,17 @@ class TicketboardApiController extends Controller
         $parentCommentId = (int) ($request->postVar('ParentCommentID') ?? 0);
 
         if (!$ticketId || !$commentText) {
-            return $this->jsonResponse(['success' => false, 'message' => 'Missing parameters.']);
+            return $this->jsonResponse(['success' => false, 'message' => _t(__CLASS__ . '.MISSING_PARAMETERS', 'Missing parameters.')]);
         }
 
         $ticket = TicketAccessPolicy::accessibleTickets()->byID($ticketId);
 
         if (!$ticket) {
-            return $this->jsonResponse(['success' => false, 'message' => 'Ticket not found.'], 403);
+            return $this->jsonResponse(['success' => false, 'message' => _t(__CLASS__ . '.TICKET_NOT_FOUND', 'Ticket not found.')], 403);
         }
 
         if (!$ticket->canEdit()) {
-            return $this->jsonResponse(['success' => false, 'message' => 'No permission.'], 403);
+            return $this->jsonResponse(['success' => false, 'message' => _t(__CLASS__ . '.NO_PERMISSION', 'No permission.')], 403);
         }
 
         $comment = TicketComment::create();
@@ -363,23 +383,23 @@ class TicketboardApiController extends Controller
         $ticketId = (int) ($request->postVar('TicketID') ?? 0);
 
         if (!$ticketId) {
-            return $this->jsonResponse(['success' => false, 'message' => 'Missing ticket ID.']);
+            return $this->jsonResponse(['success' => false, 'message' => _t(__CLASS__ . '.MISSING_TICKET_ID', 'Missing ticket ID.')]);
         }
 
         $ticket = TicketAccessPolicy::accessibleTickets()->byID($ticketId);
 
         if (!$ticket) {
-            return $this->jsonResponse(['success' => false, 'message' => 'Ticket not found.'], 403);
+            return $this->jsonResponse(['success' => false, 'message' => _t(__CLASS__ . '.TICKET_NOT_FOUND', 'Ticket not found.')], 403);
         }
 
         if (!$ticket->canEdit()) {
-            return $this->jsonResponse(['success' => false, 'message' => 'No permission.'], 403);
+            return $this->jsonResponse(['success' => false, 'message' => _t(__CLASS__ . '.NO_PERMISSION', 'No permission.')], 403);
         }
 
         $files = $request->postVar('Files');
 
         if (empty($_FILES['Files'])) {
-            return $this->jsonResponse(['success' => false, 'message' => 'No files uploaded.']);
+            return $this->jsonResponse(['success' => false, 'message' => _t(__CLASS__ . '.NO_FILES_UPLOADED', 'No files uploaded.')]);
         }
 
         $uploadedFiles = $_FILES['Files'];
@@ -452,7 +472,7 @@ class TicketboardApiController extends Controller
 
         return [
             'id' => $comment->ID,
-            'author' => $comment->Author()?->getName() ?? 'Unknown',
+            'author' => $comment->Author()?->getName() ?? _t(TicketComment::class . '.UNKNOWN_AUTHOR', 'Unknown'),
             'comment' => (string) $comment->Comment,
             'created' => $comment->dbObject('Created')->Ago(),
             'replies' => $replies,
@@ -561,7 +581,7 @@ class TicketboardApiController extends Controller
 
             $result[] = [
                 'id' => $entry->ID,
-                'author' => $entry->Member()?->getName() ?? 'System',
+                'author' => $entry->Member()?->getName() ?? _t(__CLASS__ . '.SYSTEM_AUTHOR', 'System'),
                 'message' => $entry->getMessage(),
                 'created' => $entry->dbObject('Created')->Ago(),
                 'oldValue' => $oldValue,
@@ -677,22 +697,22 @@ class TicketboardApiController extends Controller
         $linkType = (string) ($request->postVar('LinkType') ?? TicketLinkType::RELATES_TO);
 
         if (!$ticketId || !$targetId || $ticketId === $targetId) {
-            return $this->jsonResponse(['success' => false, 'message' => 'Invalid parameters.']);
+            return $this->jsonResponse(['success' => false, 'message' => _t(__CLASS__ . '.INVALID_PARAMETERS', 'Invalid parameters.')]);
         }
 
         if (!array_key_exists($linkType, TicketLinkType::options())) {
-            return $this->jsonResponse(['success' => false, 'message' => 'Invalid link type.']);
+            return $this->jsonResponse(['success' => false, 'message' => _t(__CLASS__ . '.INVALID_LINK_TYPE', 'Invalid link type.')]);
         }
 
         $ticket = TicketAccessPolicy::accessibleTickets()->byID($ticketId);
         $target = TicketAccessPolicy::accessibleTickets()->byID($targetId);
 
         if (!$ticket || !$target) {
-            return $this->jsonResponse(['success' => false, 'message' => 'Ticket not found.'], 403);
+            return $this->jsonResponse(['success' => false, 'message' => _t(__CLASS__ . '.TICKET_NOT_FOUND', 'Ticket not found.')], 403);
         }
 
         if (!$ticket->canEdit() || !TicketAccessPolicy::canAccessTicket($target)) {
-            return $this->jsonResponse(['success' => false, 'message' => 'No permission.'], 403);
+            return $this->jsonResponse(['success' => false, 'message' => _t(__CLASS__ . '.NO_PERMISSION', 'No permission.')], 403);
         }
 
         $existing = TicketLink::get()->filter([
@@ -726,22 +746,22 @@ class TicketboardApiController extends Controller
         $linkId = (int) ($request->postVar('LinkID') ?? 0);
 
         if (!$ticketId || !$linkId) {
-            return $this->jsonResponse(['success' => false, 'message' => 'Missing parameters.']);
+            return $this->jsonResponse(['success' => false, 'message' => _t(__CLASS__ . '.MISSING_PARAMETERS', 'Missing parameters.')]);
         }
 
         $ticket = TicketAccessPolicy::accessibleTickets()->byID($ticketId);
         $link = TicketLink::get()->byID($linkId);
 
         if (!$ticket || !$link) {
-            return $this->jsonResponse(['success' => false, 'message' => 'Not found.'], 403);
+            return $this->jsonResponse(['success' => false, 'message' => _t(__CLASS__ . '.NOT_FOUND', 'Not found.')], 403);
         }
 
         if ((int) $link->SourceTicketID !== $ticketId) {
-            return $this->jsonResponse(['success' => false, 'message' => 'Link does not belong to ticket.'], 403);
+            return $this->jsonResponse(['success' => false, 'message' => _t(__CLASS__ . '.LINK_MISMATCH', 'Link does not belong to ticket.')], 403);
         }
 
         if (!$ticket->canEdit() || !$link->canDelete()) {
-            return $this->jsonResponse(['success' => false, 'message' => 'No permission.'], 403);
+            return $this->jsonResponse(['success' => false, 'message' => _t(__CLASS__ . '.NO_PERMISSION', 'No permission.')], 403);
         }
 
         $link->delete();

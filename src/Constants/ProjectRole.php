@@ -12,9 +12,16 @@ namespace Clesson\TicketSystem\Constant;
  */
 class ProjectRole
 {
+    /** Manages the project and may close its tickets. */
     public const PROJECT_ADMIN = 'project_admin';
+
+    /** Leads the project and may close its tickets. */
     public const PROJECT_LEAD = 'project_lead';
+
+    /** Works on the tickets of the project. */
     public const MEMBER = 'member';
+
+    /** Customer with access to the project. */
     public const CLIENT = 'client';
 
     /**

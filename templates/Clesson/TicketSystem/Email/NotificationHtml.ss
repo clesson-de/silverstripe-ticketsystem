@@ -2,7 +2,7 @@
 <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:16px;">
     <tr>
         <td style="background:#fff3cd;border:1px solid #ffc107;border-radius:4px;padding:12px 16px;color:#856404;font-size:14px;">
-            ⚠️ <strong>Warning</strong>
+            ⚠️ <strong><%t Clesson\TicketSystem\Email\Notification.WARNING 'Warning' %></strong>
         </td>
     </tr>
 </table>

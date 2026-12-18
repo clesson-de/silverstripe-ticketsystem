@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { apiFetch } from '../api';
+import { t } from '../labels';
 import { ProjectOption, ProjectsResponse } from '../types';
 import { CustomSelect } from './CustomSelect';
 
@@ -19,7 +21,7 @@ export const ProjectFilter: React.FC<ProjectFilterProps> = ({ apiUrl, selectedPr
     useEffect(() => {
         const load = async () => {
             try {
-                const response = await fetch(`${apiUrl}/projects`, {
+                const response = await apiFetch(`${apiUrl}/projects`, {
                     credentials: 'same-origin',
                 });
 
@@ -51,9 +53,11 @@ export const ProjectFilter: React.FC<ProjectFilterProps> = ({ apiUrl, selectedPr
     }, [apiUrl]);
 
     if (authError) {
+        const [before, after = ''] = t('LOGIN_REQUIRED').split('{login}');
+
         return (
             <div className="ticketboard--error">
-                Please <a href="/Security/login">log in</a> to view the ticketboard.
+                {before}<a href="/Security/login">{t('LOGIN_LINK')}</a>{after}
             </div>
         );
     }

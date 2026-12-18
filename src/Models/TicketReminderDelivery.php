@@ -96,7 +96,7 @@ class TicketReminderDelivery extends DataObject
             'Ticket' => 'Ticket',
             'Member' => 'Recipient',
         ] as $field => $label) {
-            $labels[$field] = _t(__CLASS__ . '.' . strtoupper($field), $label);
+            $labels[$field] = _t(__CLASS__ . '.' . strtoupper(preg_replace('/(?<=[a-z])(?=[A-Z])/', '_', $field)), $label);
         }
         $labels['ID'] = _t('Clesson\TicketSystem\Common.ID', 'ID');
         $labels['Created'] = _t('Clesson\TicketSystem\Common.CREATED', 'Created');

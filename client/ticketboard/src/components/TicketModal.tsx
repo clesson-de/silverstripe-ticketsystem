@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { apiFetch } from '../api';
+import { t } from '../labels';
 import {
     ActivityLogEntry,
     Attachment,
@@ -68,7 +70,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({ ticketId, apiUrl, onCl
     useEffect(() => {
         const loadDetail = async () => {
             try {
-                const response = await fetch(`${apiUrl}/detail?ticketId=${ticketId}`, {
+                const response = await apiFetch(`${apiUrl}/detail?ticketId=${ticketId}`, {
                     credentials: 'same-origin',
                 });
                 const data: TicketDetailResponse = await response.json();
@@ -89,10 +91,10 @@ export const TicketModal: React.FC<TicketModalProps> = ({ ticketId, apiUrl, onCl
                     setAttachments(data.attachments || []);
                     setActivityLog(data.activityLog || []);
                 } else {
-                    setError(data.message || 'Failed to load ticket.');
+                    setError(data.message || t('LOAD_TICKET_FAILED'));
                 }
             } catch {
-                setError('Failed to load ticket.');
+                setError(t('LOAD_TICKET_FAILED'));
             } finally {
                 setLoading(false);
             }
@@ -122,7 +124,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({ ticketId, apiUrl, onCl
                 formData.append('TicketType', overrides.ticketType ?? ticketType);
                 formData.append('AssigneeID', overrides.assigneeId ?? assigneeId);
 
-                const response = await fetch(`${apiUrl}/update`, {
+                const response = await apiFetch(`${apiUrl}/update`, {
                     method: 'POST',
                     credentials: 'same-origin',
                     body: formData,
@@ -133,10 +135,10 @@ export const TicketModal: React.FC<TicketModalProps> = ({ ticketId, apiUrl, onCl
                 if (data.success) {
                     onSaved();
                 } else {
-                    setError(data.message || 'Failed to save.');
+                    setError(data.message || t('SAVE_FAILED'));
                 }
             } catch {
-                setError('Failed to save.');
+                setError(t('SAVE_FAILED'));
             } finally {
                 setSaving(false);
             }
@@ -192,21 +194,21 @@ export const TicketModal: React.FC<TicketModalProps> = ({ ticketId, apiUrl, onCl
             <div ref={modalRef} className="ticketboard-modal ticketboard-modal--inline">
                 <div className="ticketboard-modal__header">
                     <h3 className="ticketboard-modal__title">
-                        {ticket ? ticket.ticketNumber : 'Loading…'}
+                        {ticket ? ticket.ticketNumber : t('LOADING')}
                     </h3>
-                    {saving && <span className="ticketboard-modal__saving">Speichere…</span>}
+                    {saving && <span className="ticketboard-modal__saving">{t('SAVING')}</span>}
                     <button
                         className="ticketboard-modal__close"
                         onClick={onClose}
                         type="button"
-                        aria-label="Close"
+                        aria-label={t('CLOSE')}
                     >
                         ✕
                     </button>
                 </div>
 
                 <div className="ticketboard-modal__body">
-                    {loading && <p className="ticketboard-modal__loading">Loading…</p>}
+                    {loading && <p className="ticketboard-modal__loading">{t('LOADING')}</p>}
 
                     {error && <p className="ticketboard-modal__error">{error}</p>}
 
@@ -239,11 +241,11 @@ export const TicketModal: React.FC<TicketModalProps> = ({ ticketId, apiUrl, onCl
                                         <h2
                                             className="ticketboard-modal__inline-value ticketboard-modal__inline-value--summary"
                                             onClick={() => setEditingSummary(true)}
-                                            title="Klick zum Bearbeiten"
+                                            title={t('EDIT_SUMMARY_HINT')}
                                         >
                                             {summary || (
                                                 <span className="ticketboard-modal__inline-placeholder">
-                                                    Kein Titel
+                                                    {t('NO_SUMMARY')}
                                                 </span>
                                             )}
                                         </h2>
@@ -253,7 +255,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({ ticketId, apiUrl, onCl
                                 {/* Meta row — Type / Priority / Assignee */}
                                 <div className="ticketboard-modal__inline-meta">
                                     <div className="ticketboard-modal__inline-field">
-                                        <span className="ticketboard-modal__inline-label">Type</span>
+                                        <span className="ticketboard-modal__inline-label">{t('TYPE')}</span>
                                         <CustomSelect
                                             className="ticketboard-modal__inline-select"
                                             options={types.map((o) => ({ value: o.value, label: o.label }))}
@@ -267,7 +269,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({ ticketId, apiUrl, onCl
                                     </div>
 
                                     <div className="ticketboard-modal__inline-field">
-                                        <span className="ticketboard-modal__inline-label">Priority</span>
+                                        <span className="ticketboard-modal__inline-label">{t('PRIORITY')}</span>
                                         <CustomSelect
                                             className="ticketboard-modal__inline-select"
                                             options={priorities.map((o) => ({ value: o.value, label: o.label }))}
@@ -281,11 +283,11 @@ export const TicketModal: React.FC<TicketModalProps> = ({ ticketId, apiUrl, onCl
                                     </div>
 
                                     <div className="ticketboard-modal__inline-field">
-                                        <span className="ticketboard-modal__inline-label">Assignee</span>
+                                        <span className="ticketboard-modal__inline-label">{t('ASSIGNEE')}</span>
                                         <CustomSelect
                                             className="ticketboard-modal__inline-select"
                                             options={[
-                                                { value: '', label: '— Unassigned —' },
+                                                { value: '', label: t('UNASSIGNED') },
                                                 ...assignees.map((o) => ({ value: o.value, label: o.label })),
                                             ]}
                                             value={assigneeId}
@@ -303,23 +305,31 @@ export const TicketModal: React.FC<TicketModalProps> = ({ ticketId, apiUrl, onCl
                                     ref={descriptionWrapperRef}
                                     className="ticketboard-modal__inline-field ticketboard-modal__inline-field--description"
                                 >
-                                    <span className="ticketboard-modal__inline-label">Description</span>
+                                    <span className="ticketboard-modal__inline-label">{t('DESCRIPTION')}</span>
                                     {editingDescription ? (
                                         <RichTextEditor
                                             value={description}
                                             onChange={setDescription}
                                         />
-                                    ) : (
+                                    ) : description ? (
                                         <div
+                                            key="description"
                                             className="ticketboard-modal__inline-value ticketboard-modal__inline-value--description"
                                             onDoubleClick={() => setEditingDescription(true)}
-                                            title="Doppelklick zum Bearbeiten"
-                                            dangerouslySetInnerHTML={{
-                                                __html:
-                                                    description ||
-                                                    '<span class="ticketboard-modal__inline-placeholder">Keine Beschreibung — Doppelklick zum Hinzufügen</span>',
-                                            }}
+                                            title={t('EDIT_DESCRIPTION_HINT')}
+                                            dangerouslySetInnerHTML={{ __html: description }}
                                         />
+                                    ) : (
+                                        <div
+                                            key="placeholder"
+                                            className="ticketboard-modal__inline-value ticketboard-modal__inline-value--description"
+                                            onDoubleClick={() => setEditingDescription(true)}
+                                            title={t('EDIT_DESCRIPTION_HINT')}
+                                        >
+                                            <span className="ticketboard-modal__inline-placeholder">
+                                                {t('NO_DESCRIPTION')}
+                                            </span>
+                                        </div>
                                     )}
                                 </div>
                             </div>
@@ -351,7 +361,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({ ticketId, apiUrl, onCl
                                         aria-selected={activeTab === 'comments'}
                                         onClick={() => setActiveTab('comments')}
                                     >
-                                        Kommentare ({comments.length})
+                                        {t('COMMENTS')} ({comments.length})
                                     </button>
                                     <button
                                         type="button"
@@ -360,7 +370,7 @@ export const TicketModal: React.FC<TicketModalProps> = ({ ticketId, apiUrl, onCl
                                         aria-selected={activeTab === 'activity'}
                                         onClick={() => setActiveTab('activity')}
                                     >
-                                        Verlauf ({activityLog.length})
+                                        {t('HISTORY')} ({activityLog.length})
                                     </button>
                                 </div>
 

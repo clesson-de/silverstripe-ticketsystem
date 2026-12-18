@@ -1,163 +1,164 @@
-# Benachrichtigungen
+# Notifications
 
-Dieses Dokument beschreibt alle Benachrichtigungen, die das Ticketsystem versendet, an wen sie gerichtet sind und wie sie gesteuert werden.
+This document describes all notifications sent by the ticket system, who receives them and how they are controlled.
+In this document, "project leads" means the project members with the role `PROJECT_ADMIN` or `PROJECT_LEAD`.
 
 ---
 
-## Übersicht
+## Overview
 
-| # | Auslöser | Empfänger | Einstellung (`ProjectMember`) | Typ |
+| # | Trigger | Recipients | Setting (`ProjectMember`) | Type |
 |---|---|---|---|---|
-| 1 | Neues Ticket erstellt | Projektleiter | `NotifyOnNewTicket` | Info |
-| 2 | Ticket zugewiesen | Assignee | `NotifyOnAssigned` | Info |
-| 3 | Status geändert | Ticket-Autor | `NotifyOnOwnTicketStatusChange` | Info |
-| 4 | Neuer Kommentar | Autor, Assignee, Watchers | `NotifyOnComment` | Info |
-| 5 | Ticket verknüpft | Autor, Assignee | `NotifyOnLink` | Info |
-| 6 | Arbeitszeit protokolliert | Ticket-Autor | `NotifyOnWorkLog` | Info |
-| 7 | Zeitbudget überschritten | Autor, Projektleiter | — (immer) | Warnung |
-| 8 | Fälligkeitsdatum überschritten | Autor, Projektleiter | `NotifyOnOverdue` | Warnung |
-| 9 | Ticket noch offen (Startdatum überschritten) | Assignee, Autor | `NotifyOnOverdue` | Info |
-| 10 | SLA-Eskalation (In Progress ohne Aktivität) | Projektleiter | `NotifyOnSlaEscalation` | Warnung |
-| 11 | Inaktives Ticket (kein DueDate, lange nicht bearbeitet) | Ticket-Autor | `NotifyOnOverdue` | Info |
-| 12 | Worklog-Erinnerung (keine Arbeitszeit in 7 Tagen) | Assignee | `NotifyOnWorklogReminder` | Info |
+| 1 | New ticket created | Project leads | `NotifyOnNewTicket` | Info |
+| 2 | Ticket assigned | Assignee | `NotifyOnAssigned` | Info |
+| 3 | Status changed | Ticket author | `NotifyOnOwnTicketStatusChange` | Info |
+| 4 | New comment | Author, assignee, watchers | `NotifyOnComment` | Info |
+| 5 | Ticket linked | Author, assignee | `NotifyOnLink` | Info |
+| 6 | Work logged | Ticket author | `NotifyOnWorkLog` | Info |
+| 7 | Time budget exceeded | Author, project leads | — (always) | Warning |
+| 8 | Due date passed | Author, project leads | `NotifyOnOverdue` | Warning |
+| 9 | Ticket still open (start date passed) | Assignee, author | `NotifyOnOverdue` | Info |
+| 10 | SLA escalation (in progress without activity) | Project leads | `NotifyOnSlaEscalation` | Warning |
+| 11 | Inactive ticket (no due date, not edited for a long time) | Ticket author | `NotifyOnOverdue` | Info |
+| 12 | Work log reminder (no work logged in 7 days) | Assignee | `NotifyOnWorklogReminder` | Info |
 
 ---
 
-## Detailbeschreibung
+## Details
 
-### 1. Neues Ticket erstellt
+### 1. New ticket created
 
-- **Auslöser:** Ein Ticket wird zum ersten Mal gespeichert.
-- **Empfänger:** Alle Projektleiter (`PROJECT_LEAD`) des Projekts — ausgenommen der Ticket-Autor.
-- **Einstellung:** `NotifyOnNewTicket`
-- **Betreff:** „Neuer Vorgang: {ticket}"
-- **Ort:** `Ticket::notifyProjectLeads()`
+- **Trigger:** A ticket is saved for the first time.
+- **Recipients:** All project leads of the project, except the ticket author.
+- **Setting:** `NotifyOnNewTicket`
+- **Subject:** "New ticket: {ticket}"
+- **Location:** `Ticket::notifyProjectLeads()`
 
-### 2. Ticket zugewiesen
+### 2. Ticket assigned
 
-- **Auslöser:** Das Feld `AssigneeID` wird geändert und eine Person zugewiesen.
-- **Empfänger:** Die neu zugewiesene Person (Assignee).
-- **Einstellung:** `NotifyOnAssigned`
-- **Betreff:** „Vorgang zugewiesen: {ticket}"
-- **Ort:** `Ticket::notifyAssignee()`
+- **Trigger:** The field `AssigneeID` changes and a person is assigned.
+- **Recipients:** The newly assigned person (assignee).
+- **Setting:** `NotifyOnAssigned`
+- **Subject:** "Ticket assigned: {ticket}"
+- **Location:** `Ticket::notifyAssignee()`
 
-### 3. Status geändert
+### 3. Status changed
 
-- **Auslöser:** Das Feld `Status` wird geändert.
-- **Empfänger:** Der Ticket-Autor — sofern er nicht selbst die Änderung vorgenommen hat.
-- **Einstellung:** `NotifyOnOwnTicketStatusChange`
-- **Betreff:** „Status geändert: {ticket}"
-- **Ort:** `Ticket::notifyAuthorOnStatusChange()`
+- **Trigger:** The field `Status` changes.
+- **Recipients:** The ticket author, unless they made the change themselves.
+- **Setting:** `NotifyOnOwnTicketStatusChange`
+- **Subject:** "Status changed: {ticket}"
+- **Location:** `Ticket::notifyAuthorOnStatusChange()`
 
-### 4. Neuer Kommentar
+### 4. New comment
 
-- **Auslöser:** Ein neuer `TicketComment` wird gespeichert.
-- **Empfänger:** Ticket-Autor, Assignee und alle Watchers — ausgenommen der Kommentar-Autor.
-- **Einstellung:** `NotifyOnComment`
-- **Betreff:** „Neuer Kommentar zu {ticket}"
-- **Ort:** `TicketComment::notifyStakeholders()`
+- **Trigger:** A new `TicketComment` is saved.
+- **Recipients:** Ticket author, assignee and all watchers, except the comment author.
+- **Setting:** `NotifyOnComment`
+- **Subject:** "New comment on {ticket}"
+- **Location:** `TicketComment::notifyStakeholders()`
 
-### 5. Ticket verknüpft
+### 5. Ticket linked
 
-- **Auslöser:** Ein neuer `TicketLink` wird gespeichert.
-- **Empfänger:** Ticket-Autor und Assignee des Quell-Tickets — ausgenommen der aktuelle Benutzer.
-- **Einstellung:** `NotifyOnLink`
-- **Betreff:** „Ticket verknüpft: {ticket}"
-- **Ort:** `TicketLink::notifyLinkStakeholders()`
+- **Trigger:** A new `TicketLink` is saved.
+- **Recipients:** Author and assignee of the source ticket, except the current user.
+- **Setting:** `NotifyOnLink`
+- **Subject:** "Ticket linked: {ticket}"
+- **Location:** `TicketLink::notifyLinkStakeholders()`
 
-### 6. Arbeitszeit protokolliert
+### 6. Work logged
 
-- **Auslöser:** Ein neuer `WorkLog` wird gespeichert.
-- **Empfänger:** Der Ticket-Autor — ausgenommen der WorkLog-Autor.
-- **Einstellung:** `NotifyOnWorkLog`
-- **Betreff:** „Arbeitszeit protokolliert: {ticket}"
-- **Ort:** `WorkLog::notifyWorkLogStakeholders()`
+- **Trigger:** A new `WorkLog` is saved.
+- **Recipients:** The ticket author, except when they are the author of the work log.
+- **Setting:** `NotifyOnWorkLog`
+- **Subject:** "Work logged on {ticket}"
+- **Location:** `WorkLog::notifyWorkLogStakeholders()`
 
-### 7. Zeitbudget überschritten
+### 7. Time budget exceeded
 
-- **Auslöser:** Die Gesamtzeit aller WorkLogs übersteigt die geschätzte Zeit (`OriginalEstimateMinutes`).
-- **Empfänger:** Ticket-Autor und Projektleiter.
-- **Einstellung:** Keine (wird immer versendet).
-- **Betreff:** „Zeitbudget überschritten: {ticket}"
-- **Typ:** Warnung
-- **Ort:** `WorkLog::notifyIfOverBudget()`
+- **Trigger:** The total time of all work logs exceeds the estimate (`OriginalEstimateMinutes`).
+- **Recipients:** Ticket author and project leads.
+- **Setting:** None (always sent).
+- **Subject:** "Time budget exceeded: {ticket}"
+- **Type:** Warning
+- **Location:** `WorkLog::notifyIfOverBudget()`
 
-### 8. Fälligkeitsdatum überschritten (Overdue)
+### 8. Due date passed (overdue)
 
-- **Auslöser:** `TicketReminderTask` — Das `DueDate` eines Tickets liegt in der Vergangenheit und der Status ist nicht „Geschlossen".
-- **Empfänger:** Ticket-Autor und Projektleiter.
-- **Einstellung:** `NotifyOnOverdue`
-- **Betreff:** „Ticket überfällig: {ticket}"
-- **Typ:** Warnung
-- **Ort:** `TicketReminderEligibility::isOverdue()` und `TicketReminderService::sendReason()`
+- **Trigger:** `TicketReminderTask` — the `DueDate` of a ticket is in the past and its status is not "Closed".
+- **Recipients:** Ticket author and project leads.
+- **Setting:** `NotifyOnOverdue`
+- **Subject:** "Ticket overdue: {ticket}"
+- **Type:** Warning
+- **Location:** `TicketReminderEligibility::isOverdue()` and `TicketReminderService::sendReason()`
 
-### 9. Ticket noch offen (Startdatum überschritten)
+### 9. Ticket still open (start date passed)
 
-- **Auslöser:** `TicketReminderTask` — Das `StartDate` eines Tickets liegt in der Vergangenheit, aber der Status ist noch „Offen".
-- **Empfänger:** Assignee und Ticket-Autor.
-- **Einstellung:** `NotifyOnOverdue`
-- **Betreff:** „Ticket noch offen: {ticket}"
-- **Ort:** `TicketReminderEligibility::isStaleOpen()` und `TicketReminderService::sendReason()`
+- **Trigger:** `TicketReminderTask` — the `StartDate` of a ticket is in the past, but its status is still "Open".
+- **Recipients:** Assignee and ticket author.
+- **Setting:** `NotifyOnOverdue`
+- **Subject:** "Ticket still open: {ticket}"
+- **Location:** `TicketReminderEligibility::isStaleOpen()` and `TicketReminderService::sendReason()`
 
-### 10. SLA-Eskalation
+### 10. SLA escalation
 
-- **Auslöser:** `TicketReminderTask` — Ein Ticket ist „In Bearbeitung" und wurde seit mehr als `Project.SlaEscalationDays` Tagen nicht bearbeitet.
-- **Empfänger:** Projektleiter.
-- **Einstellung:** `NotifyOnSlaEscalation`
-- **Betreff:** „SLA-Eskalation: {ticket}"
-- **Typ:** Warnung
-- **Ort:** `TicketReminderEligibility::isSlaEscalation()` und `TicketReminderService::sendReason()`
+- **Trigger:** `TicketReminderTask` — a ticket is "In progress" and has not been edited for more than `Project.SlaEscalationDays` days.
+- **Recipients:** Project leads.
+- **Setting:** `NotifyOnSlaEscalation`
+- **Subject:** "SLA escalation: {ticket}"
+- **Type:** Warning
+- **Location:** `TicketReminderEligibility::isSlaEscalation()` and `TicketReminderService::sendReason()`
 
-### 11. Inaktives Ticket
+### 11. Inactive ticket
 
-- **Auslöser:** `TicketReminderTask` — Ein Ticket ohne DueDate wurde seit `TicketSystemConfig.InactiveThresholdDays` Tagen nicht bearbeitet, das Startdatum ist leer oder in der Vergangenheit. Deaktivierbar durch `InactiveThresholdDays = 0`.
-- **Empfänger:** Ticket-Autor.
-- **Einstellung:** `NotifyOnOverdue`
-- **Betreff:** „Ticket inaktiv: {ticket}"
-- **Ort:** `TicketReminderEligibility::isInactive()` und `TicketReminderService::sendReason()`
+- **Trigger:** `TicketReminderTask` — a ticket without a due date has not been edited for `TicketSystemConfig.InactiveThresholdDays` days, and its start date is empty or in the past. Set `InactiveThresholdDays = 0` to disable it.
+- **Recipients:** Ticket author.
+- **Setting:** `NotifyOnOverdue`
+- **Subject:** "Ticket inactive: {ticket}"
+- **Location:** `TicketReminderEligibility::isInactive()` and `TicketReminderService::sendReason()`
 
-### 12. Worklog-Erinnerung
+### 12. Work log reminder
 
-- **Auslöser:** `TicketReminderTask` — Ein Assignee hat aktive Tickets (In Progress / In Review) ohne WorkLog-Eintrag in den letzten 7 Tagen.
-- **Empfänger:** Der Assignee.
-- **Einstellung:** `NotifyOnWorklogReminder`
-- **Betreff:** „Erinnerung: Arbeitszeit protokollieren"
-- **Ort:** `TicketReminderEligibility::isWorklogReminder()` und `TicketReminderService::checkWorklogDigests()`
+- **Trigger:** `TicketReminderTask` — an assignee has active tickets (in progress / in review) without a work log entry in the last 7 days.
+- **Recipients:** The assignee.
+- **Setting:** `NotifyOnWorklogReminder`
+- **Subject:** "Work log reminder"
+- **Location:** `TicketReminderEligibility::isWorklogReminder()` and `TicketReminderService::checkWorklogDigests()`
 
 ---
 
-## Benutzer-Einstellungen
+## User settings
 
-Jedes Projektmitglied kann in seinen **Projekteinstellungen** (`ProjectMember`) individuell pro Projekt festlegen, welche Benachrichtigungen es erhalten möchte. Alle Einstellungen sind standardmäßig aktiviert.
+In their **project settings** (`ProjectMember`), every project member can choose for each project which notifications they want to receive. All settings are enabled by default.
 
-| Feld | Beschreibung | Default |
+| Field | Description | Default |
 |---|---|---|
-| `NotifyOnOwnTicketStatusChange` | Statusänderung eigener Tickets | ✅ |
-| `NotifyOnAssigned` | Ticket-Zuweisung | ✅ |
-| `NotifyOnComment` | Neue Kommentare | ✅ |
-| `NotifyOnOverdue` | Überfällige / inaktive Tickets | ✅ |
-| `NotifyOnSlaEscalation` | SLA-Eskalation | ✅ |
-| `NotifyOnWorklogReminder` | Worklog-Erinnerung | ✅ |
-| `NotifyOnNewTicket` | Neues Ticket im Projekt | ✅ |
-| `NotifyOnLink` | Ticket-Verknüpfung | ✅ |
-| `NotifyOnWorkLog` | Arbeitszeit protokolliert | ✅ |
+| `NotifyOnOwnTicketStatusChange` | Status change of own tickets | ✅ |
+| `NotifyOnAssigned` | Ticket assignment | ✅ |
+| `NotifyOnComment` | New comments | ✅ |
+| `NotifyOnOverdue` | Overdue / inactive tickets | ✅ |
+| `NotifyOnSlaEscalation` | SLA escalation | ✅ |
+| `NotifyOnWorklogReminder` | Work log reminder | ✅ |
+| `NotifyOnNewTicket` | New ticket in the project | ✅ |
+| `NotifyOnLink` | Ticket link | ✅ |
+| `NotifyOnWorkLog` | Work logged | ✅ |
 
-Die Einstellungen sind erreichbar über:
-- **Member-Profil:** Tab „Ticketprojekte" → Inline-Bearbeitung der Checkboxen
-- **Projekt → Mitglieder → Detail:** Alle Checkboxen als Formularfelder
+The settings are available in:
+- **Member profile:** tab "Ticket Projects" → edit the checkboxes inline
+- **Project → Members → detail view:** all checkboxes as form fields
 
 ---
 
-## Automatisierungen (Task-basiert)
+## Automations (task-based)
 
-Die folgenden Benachrichtigungen werden **nicht** sofort ausgelöst, sondern über den **`TicketReminderTask`** (als Cronjob regelmäßig ausgeführt):
+The following notifications are **not** sent immediately, but by the **`TicketReminderTask`** (run regularly as a cron job):
 
-- Fälligkeitsdatum überschritten (#8)
-- Ticket noch offen (#9)
-- SLA-Eskalation (#10)
-- Inaktives Ticket (#11)
-- Worklog-Erinnerung (#12)
-- Automatische Prioritätseskalation (keine Benachrichtigung, aber Prioritätsänderung wird geloggt)
-- Auto-Close nach X Tagen in „Erledigt" (keine Benachrichtigung, wird geloggt)
+- Due date passed (#8)
+- Ticket still open (#9)
+- SLA escalation (#10)
+- Inactive ticket (#11)
+- Work log reminder (#12)
+- Automatic priority escalation (no notification, but the priority change is logged)
+- Auto-close after X days in "Done" (no notification, logged)
 
-Reminder werden pro Ticket, Empfänger, Grund und ununterbrochener Reminder-Phase erfasst. Der Standard-Cooldown beträgt 24 Stunden und ist über `ReminderCooldownHours` konfigurierbar. Endet ein Reminder-Grund und tritt später erneut auf, beginnt eine neue Phase; sie kann sofort eine neue Benachrichtigung auslösen. Ein eindeutig vor der Übergabe fehlgeschlagener Versand kann erneut versucht werden. Ist der Ausgang nach Beginn der Übergabe unklar, wird der Versandversuch für den Cooldown gesperrt und im Task-Ergebnis protokolliert.
+Reminders are tracked per ticket, recipient, reason and uninterrupted reminder episode. The default cooldown is 24 hours and can be configured with `ReminderCooldownHours`. When a reminder reason ends and occurs again later, a new episode begins, which can trigger a new notification immediately. A delivery that clearly failed before the handoff can be retried. If the outcome is unclear after the handoff has started, the delivery attempt is blocked for the cooldown and recorded in the task result.

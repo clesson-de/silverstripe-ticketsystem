@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { apiFetch } from '../api';
+import { t } from '../labels';
 import {
     ApiResponse,
     SelectOption,
@@ -36,7 +38,7 @@ export const LinkSection: React.FC<LinkSectionProps> = ({
     const debounceRef = useRef<number | null>(null);
 
     useEffect(() => {
-        if (linkTypes.length > 0 && !linkTypes.find((t) => t.value === linkType)) {
+        if (linkTypes.length > 0 && !linkTypes.find((type) => type.value === linkType)) {
             setLinkType(linkTypes[0].value);
         }
     }, [linkTypes, linkType]);
@@ -55,7 +57,7 @@ export const LinkSection: React.FC<LinkSectionProps> = ({
         debounceRef.current = window.setTimeout(async () => {
             setSearching(true);
             try {
-                const response = await fetch(
+                const response = await apiFetch(
                     `${apiUrl}/search-tickets?q=${encodeURIComponent(query)}&excludeId=${ticketId}`,
                     { credentials: 'same-origin' }
                 );
@@ -99,7 +101,7 @@ export const LinkSection: React.FC<LinkSectionProps> = ({
             formData.append('LinkType', linkType);
 
             try {
-                const response = await fetch(`${apiUrl}/add-link`, {
+                const response = await apiFetch(`${apiUrl}/add-link`, {
                     method: 'POST',
                     credentials: 'same-origin',
                     body: formData,
@@ -126,7 +128,7 @@ export const LinkSection: React.FC<LinkSectionProps> = ({
             formData.append('LinkID', String(linkId));
 
             try {
-                const response = await fetch(`${apiUrl}/remove-link`, {
+                const response = await apiFetch(`${apiUrl}/remove-link`, {
                     method: 'POST',
                     credentials: 'same-origin',
                     body: formData,
@@ -145,10 +147,10 @@ export const LinkSection: React.FC<LinkSectionProps> = ({
 
     return (
         <div className="tb-section">
-            <h4 className="tb-section__title">Linked Tickets ({links.length})</h4>
+            <h4 className="tb-section__title">{t('LINKED_TICKETS')} ({links.length})</h4>
 
             {links.length === 0 && (
-                <p className="tb-section__empty">No linked tickets.</p>
+                <p className="tb-section__empty">{t('NO_LINKS')}</p>
             )}
 
             {links.length > 0 && (
@@ -169,8 +171,8 @@ export const LinkSection: React.FC<LinkSectionProps> = ({
                                 type="button"
                                 className="tb-links__remove"
                                 onClick={() => void removeLink(link.id)}
-                                aria-label="Verknüpfung entfernen"
-                                title="Verknüpfung entfernen"
+                                aria-label={t('REMOVE_LINK')}
+                                title={t('REMOVE_LINK')}
                             >
                                 ✕
                             </button>
@@ -185,9 +187,9 @@ export const LinkSection: React.FC<LinkSectionProps> = ({
                     value={linkType}
                     onChange={(e) => setLinkType(e.target.value)}
                 >
-                    {linkTypes.map((t) => (
-                        <option key={t.value} value={t.value}>
-                            {t.label}
+                    {linkTypes.map((type) => (
+                        <option key={type.value} value={type.value}>
+                            {type.label}
                         </option>
                     ))}
                 </select>
@@ -196,7 +198,7 @@ export const LinkSection: React.FC<LinkSectionProps> = ({
                     <input
                         type="text"
                         className="tb-links__search-input"
-                        placeholder="Ticket verknüpfen — Nummer oder Titel eingeben…"
+                        placeholder={t('LINK_PLACEHOLDER')}
                         value={query}
                         onChange={(e) => {
                             setQuery(e.target.value);
@@ -205,7 +207,7 @@ export const LinkSection: React.FC<LinkSectionProps> = ({
                         onFocus={() => setShowSuggestions(true)}
                     />
                     {searching && (
-                        <span className="tb-links__searching">Suche…</span>
+                        <span className="tb-links__searching">{t('SEARCHING')}</span>
                     )}
 
                     {showSuggestions && suggestions.length > 0 && (
@@ -236,7 +238,7 @@ export const LinkSection: React.FC<LinkSectionProps> = ({
                         suggestions.length === 0 && (
                             <ul className="tb-links__suggestions">
                                 <li className="tb-links__suggestion tb-links__suggestion--empty">
-                                    Keine Treffer
+                                    {t('NO_RESULTS')}
                                 </li>
                             </ul>
                         )}

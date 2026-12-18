@@ -102,9 +102,11 @@ class TicketProtectedFileController extends ProtectedFileController
      */
     private function findMatchingFileIDs(ParsedFileID $parsed): array
     {
+        // Without ":case": SQLite turns it into GLOB, which never matches the "%" wildcard of the filter.
+        // Hashes are lowercase hex, so ignoring the case can only deny more, never less.
         $filter = [
             'FileFilename' => $parsed->getFilename(),
-            'FileHash:StartsWith:case' => $parsed->getHash(),
+            'FileHash:StartsWith' => $parsed->getHash(),
         ];
         if (!$this->isStaged()) {
             return array_map('intval', File::get()->filter($filter)->column('ID'));

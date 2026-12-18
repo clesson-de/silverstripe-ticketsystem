@@ -1,4 +1,6 @@
 import React, { useState, useCallback } from 'react';
+import { apiFetch } from '../api';
+import { t } from '../labels';
 import { Comment, ApiResponse } from '../types';
 
 interface CommentSectionProps {
@@ -34,7 +36,7 @@ const CommentItem: React.FC<CommentItemProps> = ({ comment, ticketId, apiUrl, de
             formData.append('Comment', replyText);
             formData.append('ParentCommentID', String(comment.id));
 
-            const response = await fetch(`${apiUrl}/add-comment`, {
+            const response = await apiFetch(`${apiUrl}/add-comment`, {
                 method: 'POST',
                 credentials: 'same-origin',
                 body: formData,
@@ -68,7 +70,7 @@ const CommentItem: React.FC<CommentItemProps> = ({ comment, ticketId, apiUrl, de
                         className="tb-comment__reply-btn"
                         onClick={() => setReplying(!replying)}
                     >
-                        {replying ? 'Cancel' : 'Reply'}
+                        {replying ? t('CANCEL') : t('REPLY')}
                     </button>
                 )}
             </div>
@@ -78,7 +80,7 @@ const CommentItem: React.FC<CommentItemProps> = ({ comment, ticketId, apiUrl, de
                     <textarea
                         value={replyText}
                         onChange={(e) => setReplyText(e.target.value)}
-                        placeholder="Write a reply…"
+                        placeholder={t('REPLY_PLACEHOLDER')}
                         rows={3}
                     />
                     <button
@@ -87,7 +89,7 @@ const CommentItem: React.FC<CommentItemProps> = ({ comment, ticketId, apiUrl, de
                         onClick={handleSubmitReply}
                         disabled={submitting || !replyText.trim()}
                     >
-                        {submitting ? 'Sending…' : 'Send'}
+                        {submitting ? t('SENDING') : t('SEND')}
                     </button>
                 </div>
             )}
@@ -126,7 +128,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ comments, ticket
             formData.append('TicketID', String(ticketId));
             formData.append('Comment', newComment);
 
-            const response = await fetch(`${apiUrl}/add-comment`, {
+            const response = await apiFetch(`${apiUrl}/add-comment`, {
                 method: 'POST',
                 credentials: 'same-origin',
                 body: formData,
@@ -147,11 +149,11 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ comments, ticket
 
     return (
         <div className="tb-section">
-            <h4 className="tb-section__title">Comments ({comments.length})</h4>
+            <h4 className="tb-section__title">{t('COMMENTS')} ({comments.length})</h4>
 
             <div className="tb-comments">
                 {comments.length === 0 && (
-                    <p className="tb-section__empty">No comments yet.</p>
+                    <p className="tb-section__empty">{t('NO_COMMENTS')}</p>
                 )}
                 {comments.map((comment) => (
                     <CommentItem
@@ -169,7 +171,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ comments, ticket
                 <textarea
                     value={newComment}
                     onChange={(e) => setNewComment(e.target.value)}
-                    placeholder="Add a comment…"
+                    placeholder={t('COMMENT_PLACEHOLDER')}
                     rows={3}
                 />
                 <button
@@ -178,7 +180,7 @@ export const CommentSection: React.FC<CommentSectionProps> = ({ comments, ticket
                     onClick={handleSubmit}
                     disabled={submitting || !newComment.trim()}
                 >
-                    {submitting ? 'Sending…' : 'Add comment'}
+                    {submitting ? t('SENDING') : t('ADD_COMMENT')}
                 </button>
             </div>
         </div>

@@ -9,14 +9,10 @@ Clesson\TicketSystem\Task\TicketAssetProtectionTask:
   cli_user_email: null
 
 ---
-Name: ticketsystem-themes
+Name: ticketsystem-assets
 After:
-  - '#corethemes'
+  - '#assetscore'
 ---
-SilverStripe\View\SSViewer:
-  themes:
-    - 'clesson-de/silverstripe-ticketsystem:'
-
 SilverStripe\Core\Injector\Injector:
   SilverStripe\Assets\Storage\ProtectedFileController:
     class: Clesson\TicketSystem\Controller\TicketProtectedFileController

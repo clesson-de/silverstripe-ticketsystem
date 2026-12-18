@@ -12,12 +12,25 @@ namespace Clesson\TicketSystem\Constant;
  */
 class TicketLinkType
 {
+    /** Both tickets deal with the same topic. */
     public const RELATES_TO = 'relates_to';
+
+    /** The source ticket prevents work on the target ticket. */
     public const BLOCKS = 'blocks';
+
+    /** The source ticket has to wait for the target ticket. */
     public const IS_BLOCKED_BY = 'is_blocked_by';
+
+    /** The source ticket repeats the target ticket. */
     public const DUPLICATES = 'duplicates';
+
+    /** The target ticket repeats the source ticket. */
     public const IS_DUPLICATED_BY = 'is_duplicated_by';
+
+    /** The target ticket is a part of the source ticket. */
     public const IS_PARENT_OF = 'is_parent_of';
+
+    /** The source ticket is a part of the target ticket. */
     public const IS_CHILD_OF = 'is_child_of';
 
     /**

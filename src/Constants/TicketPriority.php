@@ -12,8 +12,13 @@ namespace Clesson\TicketSystem\Constant;
  */
 class TicketPriority
 {
+    /** Default priority, handled in the regular order. */
     public const NORMAL = 'normal';
+
+    /** Should be handled before tickets with normal priority. */
     public const HIGH = 'high';
+
+    /** Needs immediate attention. */
     public const CRITICAL = 'critical';
 
     /**

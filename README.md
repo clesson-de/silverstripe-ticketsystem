@@ -55,11 +55,12 @@ Run a dev/build:
 
 ## Requirements
 
-- PHP ^8.1
+- PHP ^8.5
 - Silverstripe Framework ^6
 - Silverstripe CMS ^6
 - Silverstripe Admin ^3
-- clesson-de/silverstripe-gridfield-pro ^1
+- clesson-de/silverstripe-dashboard ^1
+- clesson-de/silverstripe-gridfield-pro ^2
 
 The all-tickets CMS overview uses `GridFieldRecordDates` for its **Created**
 column, combining creation and modification timestamps in the current member's
@@ -93,6 +94,10 @@ When a project is configured on the page or element, the board opens directly on
   - Description (WYSIWYG editor with bold, italic, underline, lists)
 - Responsive layout
 - Works with any Silverstripe theme
+- Translated into English, German, French, Italian, Dutch and Spanish
+
+The templates pass the texts (`data-labels`) and the page locale (`data-locale`) to the script. If your theme overrides
+`ElementTicketboard.ss` or `TicketboardPage.ss`, add both attributes; without them the board falls back to English.
 
 ### API Endpoints
 

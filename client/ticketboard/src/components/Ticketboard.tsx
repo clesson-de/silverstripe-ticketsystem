@@ -1,4 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import { apiFetch } from '../api';
+import { t } from '../labels';
 import { BoardColumn, BoardDataResponse, MoveTicketResponse, TicketCard } from '../types';
 import { Column } from './Column';
 import { TicketModal } from './TicketModal';
@@ -31,7 +33,7 @@ export const Ticketboard: React.FC<TicketboardProps> = ({ apiUrl, projectId: ini
 
         try {
             const url = `${apiUrl}/load?projectId=${activeProjectId}`;
-            const response = await fetch(url, {
+            const response = await apiFetch(url, {
                 credentials: 'same-origin',
             });
             const data: BoardDataResponse = await response.json();
@@ -39,10 +41,10 @@ export const Ticketboard: React.FC<TicketboardProps> = ({ apiUrl, projectId: ini
             if (data.success) {
                 setColumns(data.columns);
             } else {
-                setError('Failed to load board data.');
+                setError(t('LOAD_BOARD_FAILED'));
             }
         } catch {
-            setError('Failed to load board data.');
+            setError(t('LOAD_BOARD_FAILED'));
         } finally {
             setLoading(false);
         }
@@ -58,13 +60,13 @@ export const Ticketboard: React.FC<TicketboardProps> = ({ apiUrl, projectId: ini
                 prev.map((col) => {
                     const ticket = prev
                         .flatMap((c: BoardColumn) => c.tickets)
-                        .find((t: TicketCard) => t.id === ticketId);
+                        .find((card: TicketCard) => card.id === ticketId);
 
                     if (!ticket) {
                         return col;
                     }
 
-                    const filtered = col.tickets.filter((t) => t.id !== ticketId);
+                    const filtered = col.tickets.filter((card) => card.id !== ticketId);
 
                     if (col.key === newStatus) {
                         return { ...col, tickets: [...filtered, { ...ticket, status: newStatus }] };
@@ -79,7 +81,7 @@ export const Ticketboard: React.FC<TicketboardProps> = ({ apiUrl, projectId: ini
                 formData.append('TicketID', String(ticketId));
                 formData.append('NewStatus', newStatus);
 
-                const response = await fetch(`${apiUrl}/move`, {
+                const response = await apiFetch(`${apiUrl}/move`, {
                     method: 'POST',
                     credentials: 'same-origin',
                     body: formData,
@@ -131,7 +133,7 @@ export const Ticketboard: React.FC<TicketboardProps> = ({ apiUrl, projectId: ini
                 <>
 
                     {loading && (
-                        <div className="ticketboard ticketboard--loading">Loading…</div>
+                        <div className="ticketboard ticketboard--loading">{t('LOADING')}</div>
                     )}
 
                     {error && (
@@ -154,7 +156,7 @@ export const Ticketboard: React.FC<TicketboardProps> = ({ apiUrl, projectId: ini
             )}
 
             {activeProjectId <= 0 && !showProjectFilter && (
-                <div className="ticketboard ticketboard--error">No project configured.</div>
+                <div className="ticketboard ticketboard--error">{t('NO_PROJECT')}</div>
             )}
 
             {editingTicketId !== null && (

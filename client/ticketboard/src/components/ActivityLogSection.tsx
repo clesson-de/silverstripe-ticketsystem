@@ -1,4 +1,5 @@
 import React from 'react';
+import { t } from '../labels';
 import { ActivityLogEntry } from '../types';
 
 interface ActivityLogSectionProps {
@@ -11,10 +12,10 @@ interface ActivityLogSectionProps {
 export const ActivityLogSection: React.FC<ActivityLogSectionProps> = ({ entries }) => {
     return (
         <div className="tb-section">
-            <h4 className="tb-section__title">Activity Log ({entries.length})</h4>
+            <h4 className="tb-section__title">{t('ACTIVITY_LOG')} ({entries.length})</h4>
 
             {entries.length === 0 && (
-                <p className="tb-section__empty">No activity yet.</p>
+                <p className="tb-section__empty">{t('NO_ACTIVITY')}</p>
             )}
 
             {entries.length > 0 && (

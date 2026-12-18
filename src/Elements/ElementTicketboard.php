@@ -11,11 +11,13 @@ if (!class_exists(BaseElement::class)) {
     return;
 }
 
+use Clesson\TicketSystem\Helper\TicketboardLabels;
 use Clesson\TicketSystem\Model\Project;
 use Clesson\TicketSystem\Service\TicketAccessPolicy;
 use SilverStripe\Control\Director;
 use SilverStripe\Forms\DropdownField;
 use SilverStripe\Forms\FieldList;
+use SilverStripe\i18n\i18n;
 use SilverStripe\Security\Permission;
 use SilverStripe\View\Requirements;
 
@@ -29,6 +31,8 @@ use SilverStripe\View\Requirements;
  * @method Project Project()
  * @property-read string $TicketboardApiUrl
  * @property-read int $TicketboardProjectId
+ * @property-read string $TicketboardLabels
+ * @property-read string $TicketboardLocale
  */
 class ElementTicketboard extends BaseElement
 {
@@ -144,6 +148,26 @@ class ElementTicketboard extends BaseElement
     public function getTicketboardApiUrl(): string
     {
         return Director::absoluteURL('ticketboard-api');
+    }
+
+    /**
+     * Returns the translated texts of the ticketboard as JSON.
+     *
+     * @return string
+     */
+    public function getTicketboardLabels(): string
+    {
+        return TicketboardLabels::toJson();
+    }
+
+    /**
+     * Returns the current locale, so the API answers in the language of the page.
+     *
+     * @return string
+     */
+    public function getTicketboardLocale(): string
+    {
+        return i18n::get_locale();
     }
 
     /**

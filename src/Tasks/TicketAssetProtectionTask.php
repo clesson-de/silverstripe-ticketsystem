@@ -26,11 +26,6 @@ class TicketAssetProtectionTask extends BuildTask
     /**
      * @inheritdoc
      */
-    private static string $segment = 'Clesson-TicketSystem-Tasks-TicketAssetProtectionTask';
-
-    /**
-     * @inheritdoc
-     */
     protected string $title = 'Ticket System: Protect existing ticket attachments';
 
     /**

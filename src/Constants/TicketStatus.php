@@ -12,10 +12,19 @@ namespace Clesson\TicketSystem\Constant;
  */
 class TicketStatus
 {
+    /** Created, work has not started yet. */
     public const OPEN = 'open';
+
+    /** Somebody is working on the ticket. */
     public const IN_PROGRESS = 'in_progress';
+
+    /** Work is finished and waits for a check. */
     public const IN_REVIEW = 'in_review';
+
+    /** Work is completed, the ticket can be closed. */
     public const DONE = 'done';
+
+    /** Finally closed, no further work is expected. */
     public const CLOSED = 'closed';
 
     /**

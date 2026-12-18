@@ -1,6 +1,8 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
+import { setLocale } from './api';
 import { Ticketboard } from './components/Ticketboard';
+import { setLabels } from './labels';
 
 /**
  * Initializes all Ticketboard instances found on the page.
@@ -14,6 +16,9 @@ function initTicketboards(): void {
             return;
         }
         container.dataset.ticketboardInitialized = 'true';
+
+        setLabels(container.dataset.labels);
+        setLocale(container.dataset.locale);
 
         const apiUrl = container.dataset.apiUrl ?? '';
         const projectId = parseInt(container.dataset.projectId ?? '0', 10);

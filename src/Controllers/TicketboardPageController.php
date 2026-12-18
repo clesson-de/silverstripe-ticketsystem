@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Clesson\TicketSystem\Controller;
 
+use Clesson\TicketSystem\Helper\TicketboardLabels;
 use Clesson\TicketSystem\Model\TicketboardPage;
 use Clesson\TicketSystem\Service\TicketAccessPolicy;
 use SilverStripe\CMS\Controllers\ContentController;
 use SilverStripe\Control\Director;
 use SilverStripe\Control\HTTPResponse_Exception;
+use SilverStripe\i18n\i18n;
 use SilverStripe\Security\Security;
 use SilverStripe\View\Requirements;
 
@@ -48,6 +50,26 @@ class TicketboardPageController extends ContentController
     public function getTicketboardApiUrl(): string
     {
         return Director::absoluteURL('ticketboard-api');
+    }
+
+    /**
+     * Returns the translated texts of the ticketboard as JSON.
+     *
+     * @return string
+     */
+    public function getTicketboardLabels(): string
+    {
+        return TicketboardLabels::toJson();
+    }
+
+    /**
+     * Returns the current locale, so the API answers in the language of the page.
+     *
+     * @return string
+     */
+    public function getTicketboardLocale(): string
+    {
+        return i18n::get_locale();
     }
 
     /**

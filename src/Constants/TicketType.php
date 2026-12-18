@@ -12,10 +12,19 @@ namespace Clesson\TicketSystem\Constant;
  */
 class TicketType
 {
+    /** Something does not work as intended. */
     public const BUG = 'bug';
+
+    /** Collects the work for a published version. */
     public const RELEASE = 'release';
+
+    /** Adds new functionality. */
     public const FEATURE = 'feature';
+
+    /** General work that is neither a bug nor a feature. */
     public const TASK = 'task';
+
+    /** Changes functionality that already exists. */
     public const CHANGE_REQUEST = 'change-request';
 
     /**

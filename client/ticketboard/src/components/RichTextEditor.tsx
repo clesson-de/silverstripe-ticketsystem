@@ -1,4 +1,5 @@
 import React, { useCallback, useRef, useEffect } from 'react';
+import { LabelKey, t } from '../labels';
 
 interface RichTextEditorProps {
     id?: string;
@@ -8,18 +9,18 @@ interface RichTextEditorProps {
 
 interface ToolbarButton {
     command: string;
-    label: string;
+    label: LabelKey;
     icon: string;
 }
 
 const TOOLBAR_BUTTONS: ToolbarButton[] = [
-    { command: 'bold', label: 'Bold', icon: 'B' },
-    { command: 'italic', label: 'Italic', icon: 'I' },
-    { command: 'underline', label: 'Underline', icon: 'U' },
-    { command: 'strikeThrough', label: 'Strikethrough', icon: 'S' },
-    { command: 'insertUnorderedList', label: 'Bullet list', icon: '•' },
-    { command: 'insertOrderedList', label: 'Numbered list', icon: '1.' },
-    { command: 'removeFormat', label: 'Remove formatting', icon: '⊘' },
+    { command: 'bold', label: 'BOLD', icon: 'B' },
+    { command: 'italic', label: 'ITALIC', icon: 'I' },
+    { command: 'underline', label: 'UNDERLINE', icon: 'U' },
+    { command: 'strikeThrough', label: 'STRIKETHROUGH', icon: 'S' },
+    { command: 'insertUnorderedList', label: 'BULLET_LIST', icon: '•' },
+    { command: 'insertOrderedList', label: 'NUMBERED_LIST', icon: '1.' },
+    { command: 'removeFormat', label: 'REMOVE_FORMATTING', icon: '⊘' },
 ];
 
 /**
@@ -60,7 +61,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({ id, value, onCha
                         key={btn.command}
                         type="button"
                         className="ticketboard-rte__btn"
-                        title={btn.label}
+                        title={t(btn.label)}
                         onMouseDown={(e) => {
                             e.preventDefault();
                             execCommand(btn.command);
@@ -78,7 +79,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({ id, value, onCha
                 onInput={handleInput}
                 role="textbox"
                 aria-multiline="true"
-                aria-label="Description"
+                aria-label={t('DESCRIPTION')}
             />
         </div>
     );

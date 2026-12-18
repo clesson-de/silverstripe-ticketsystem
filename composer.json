@@ -26,17 +26,26 @@
     },
     "require": {
         "php": "^8.5",
+        "silverstripe/framework": "^6",
+        "silverstripe/admin": "^3",
+        "silverstripe/asset-admin": "^3",
+        "silverstripe/cms": "^6",
+        "silverstripe/htmleditor-tinymce": "^1",
+        "silverstripe/assets": "^3",
+        "silverstripe/siteconfig": "^6",
+        "silverstripe/versioned": "^3",
+        "clesson-de/silverstripe-dashboard": "^1",
+        "clesson-de/silverstripe-gridfield-pro": "^2",
         "mcp/sdk": "^0.9.0",
         "nyholm/psr7": "^1.8",
         "psr/http-message": "^1.1 | ^2.0",
         "psr/log": "^1 | ^2 | ^3",
-        "silverstripe/framework": "^6",
-        "silverstripe/admin": "^3",
-        "silverstripe/cms": "^6",
-        "silverstripe/htmleditor-tinymce": "^1",
-        "clesson-de/silverstripe-dashboard": "^1",
-        "clesson-de/silverstripe-gridfield-pro": "^2",
-        "symbiote/silverstripe-gridfieldextensions": "^5"
+        "symbiote/silverstripe-gridfieldextensions": "^5",
+        "symfony/console": "^7"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^11",
+        "silverstripe/sqlite3": "^4"
     },
     "suggest": {
         "dnadesign/silverstripe-elemental": "^6 — Required for the ElementTicketboard content element"
@@ -46,11 +55,23 @@
             "Clesson\\TicketSystem\\": "src/"
         }
     },
+    "autoload-dev": {
+        "psr-4": {
+            "Clesson\\TicketSystem\\Tests\\": "tests/"
+        }
+    },
     "extra": {
         "expose": [
             "client/kanban/dist",
             "client/ticketboard/dist"
         ]
+    },
+    "config": {
+        "allow-plugins": {
+            "composer/installers": true,
+            "silverstripe/recipe-plugin": true,
+            "silverstripe/vendor-plugin": true
+        }
     },
     "minimum-stability": "dev",
     "prefer-stable": true
