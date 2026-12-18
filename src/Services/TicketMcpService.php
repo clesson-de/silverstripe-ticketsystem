@@ -12,7 +12,7 @@ use Clesson\TicketSystem\Helper\TimeEstimateHelper;
 use Clesson\TicketSystem\Model\ProjectMember;
 use Clesson\TicketSystem\Model\Ticket;
 use Clesson\TicketSystem\Model\TicketComment;
-use Mcp\Exception\ToolCallException;
+use Mcp\Server\Exception\ToolCallException;
 use SilverStripe\Core\Validation\ValidationException;
 use SilverStripe\ORM\DataList;
 use SilverStripe\ORM\DataObject;

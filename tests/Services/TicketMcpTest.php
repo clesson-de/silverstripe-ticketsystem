@@ -17,7 +17,7 @@ use Clesson\TicketSystem\Model\TicketComment;
 use Clesson\TicketSystem\Model\TicketSystemConfig;
 use Clesson\TicketSystem\Service\TicketMcpAuthentication;
 use Clesson\TicketSystem\Service\TicketMcpService;
-use Mcp\Exception\ToolCallException;
+use Mcp\Server\Exception\ToolCallException;
 use Mcp\Server\Session\FileSessionLock;
 use SilverStripe\Control\Director;
 use SilverStripe\Control\HTTPRequest;
@@ -488,7 +488,7 @@ class TicketMcpTest extends SapphireTest
     {
         $this->initialize();
         $response = $this->http('{');
-        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(400, $response->getStatusCode());
         $this->assertSame(-32700, $this->message($response)['error']['code']);
         $unknown = $this->rpc('tickets/does-not-exist');
         // The installed stateful SDK classifies unrecognised methods as invalid requests.

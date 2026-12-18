@@ -124,9 +124,9 @@ All endpoints require an authenticated user with `TICKET_USER`, `TICKET_ADMIN`, 
 ### MCP endpoint for GitHub Copilot CLI
 
 The module exposes **Streamable HTTP MCP** at `/ticketsystem-mcp` using the official
-[`mcp/sdk`](https://github.com/modelcontextprotocol/php-sdk/tree/v0.9.0).
-The SDK is **experimental before v1**. This integration targets v0.9.0 and requires
-`^0.9.0` (at least 0.9.0, below 0.10.0); review SDK changes before upgrading beyond
+[`mcp/sdk`](https://github.com/modelcontextprotocol/php-sdk/tree/v0.10.0).
+The SDK is **experimental before v1**. This integration targets v0.10.0 and requires
+`^0.10` (at least 0.10.0, below 0.11.0), the same version as `clesson-de/silverstripe-mcp`; review SDK changes before upgrading beyond
 that range. `nyholm/psr7` supplies the HTTP message adapter. No separate CLI process
 or frontend API calls are involved.
 

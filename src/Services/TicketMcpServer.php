@@ -7,8 +7,8 @@ namespace Clesson\TicketSystem\Service;
 use Clesson\TicketSystem\Constant\TicketPriority;
 use Clesson\TicketSystem\Constant\TicketStatus;
 use Clesson\TicketSystem\Constant\TicketType;
-use Mcp\Server;
 use Mcp\Server\Builder;
+use Mcp\Server\Server;
 use Mcp\Server\Session\SessionStoreInterface;
 use SilverStripe\Security\Member;
 
