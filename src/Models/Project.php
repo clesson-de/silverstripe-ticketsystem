@@ -407,13 +407,17 @@ class Project extends DataObject
     }
 
     /**
-     * Any ticket user or admin may view projects.
+     * Project members and ticket administrators may view projects. The CMS also asks for new records.
      *
      * @param mixed $member
      * @return bool
      */
     public function canView($member = null): bool
     {
+        if (!$this->isInDB()) {
+            return $this->canCreate($member);
+        }
+
         return TicketAccessPolicy::canAccessProject($this, $member);
     }
 }

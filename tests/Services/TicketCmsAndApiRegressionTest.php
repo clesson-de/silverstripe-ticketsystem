@@ -181,6 +181,39 @@ class TicketCmsAndApiRegressionTest extends SapphireTest
         }
     }
 
+    public function testNewProjectsAndTicketsCanBeCreatedInTheAdministration(): void
+    {
+        $ticket = ['Summary' => 'Created in the administration', 'ProjectID' => $this->project->ID];
+        $project = ['Name' => 'New project', 'Key' => 'NEW', 'Description' => 'Created in the administration'];
+        foreach ([[$this->admin, 'Projects', $project], [$this->admin, 'AllTickets', $ticket], [$this->user, 'AllTickets', $ticket]] as [$member, $name, $data]) {
+            Security::setCurrentUser($member);
+            [$handler, $record] = $this->newRecordHandler($name);
+            $form = $handler->ItemEditForm();
+            $this->assertInstanceOf(Form::class, $form, $name);
+            $form->loadDataFrom($data);
+            $handler->doSave($data, $form);
+            $this->assertTrue($record->isInDB(), $name);
+        }
+    }
+
+    public function testTicketUsersCannotOpenTheFormForANewProject(): void
+    {
+        [$handler] = $this->newRecordHandler('Projects');
+        $this->expectException(HTTPResponse_Exception::class);
+        $handler->ItemEditForm();
+    }
+
+    /** New records are allowed by canCreate(), nobody without ticket permission gets access through them. */
+    public function testUnsavedRecordsFollowTheRightToCreate(): void
+    {
+        $stranger = Member::create(['Email' => 'cms-stranger@example.test']);
+        $stranger->write();
+        $this->assertFalse(Project::create()->canView($this->user));
+        $this->assertFalse(Project::create()->canView($stranger));
+        $this->assertFalse(Ticket::create()->canView($stranger));
+        $this->assertFalse(Ticket::create()->canEdit($stranger));
+    }
+
     public function testActualReplyGridFieldCreatesReplyOnItsParentsTicket(): void
     {
         $parent = TicketComment::create(['TicketID' => $this->ticket->ID, 'Comment' => 'Parent']);
@@ -450,6 +483,23 @@ class TicketCmsAndApiRegressionTest extends SapphireTest
         $form->loadDataFrom($parent);
 
         return [$grid, $controller];
+    }
+
+    /**
+     * Opens the form for a new record in a list of the administration.
+     *
+     * @return array{GridFieldDetailForm_ItemRequest, DataObject}
+     */
+    private function newRecordHandler(string $name): array
+    {
+        $config = TicketSystemConfig::currentRecord();
+        [$grid, $controller] = $this->grid($config, $name, $config->getCMSFields()->dataFieldByName($name));
+        $record = Injector::inst()->create($grid->getModelClass());
+        $component = $grid->getConfig()->getComponentByType(GridFieldDetailForm::class);
+        $handler = new GridFieldDetailForm_ItemRequest($grid, $component, $record, $controller, 'DetailForm');
+        $handler->setRequest($controller->getRequest());
+
+        return [$handler, $record];
     }
 
     /** Runs the actual request handler, including init authorization and URL routing. */

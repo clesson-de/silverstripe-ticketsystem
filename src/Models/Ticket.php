@@ -1051,7 +1051,8 @@ class Ticket extends DataObject
 
     /**
      * Ticket users may edit tickets in their persisted source project; admins have global access.
-     * Archived tickets cannot be edited. Customers use CustomerTicketService.
+     * Archived tickets cannot be edited. Customers use CustomerTicketService. New tickets follow canCreate();
+     * validate() checks their project.
      *
      * @param mixed $member
      * @return bool
@@ -1060,6 +1061,10 @@ class Ticket extends DataObject
     {
         if ($this->isArchived()) {
             return false;
+        }
+
+        if (!$this->isInDB()) {
+            return $this->canCreate($member);
         }
 
         return TicketAccessPolicy::canEditTicket($this, $member);
@@ -1095,13 +1100,18 @@ class Ticket extends DataObject
     }
 
     /**
-     * The project team, ticket administrators and customers of the project may view tickets.
+     * The project team, ticket administrators and customers of the project may view tickets. New tickets
+     * follow canCreate().
      *
      * @param mixed $member
      * @return bool
      */
     public function canView($member = null): bool
     {
+        if (!$this->isInDB()) {
+            return $this->canCreate($member);
+        }
+
         return TicketAccessPolicy::canViewTicket($this, $member);
     }
 
