@@ -97,6 +97,9 @@ class TicketSystemConfig extends DataObject implements PermissionProvider
     {
         parent::onAfterWrite();
         if ($this->isChanged('InactiveThresholdDays')) {
+            // The framework clears the cache only after this hook. Until then currentRecord() returns the old
+            // threshold or, for the first record, nothing, and would create the next record without end.
+            $this->flushCache();
             $stateService = new TicketReminderStateService();
             foreach (Ticket::get()->filter('ArchivedAt', null) as $ticket) {
                 $stateService->syncTicket($ticket);
