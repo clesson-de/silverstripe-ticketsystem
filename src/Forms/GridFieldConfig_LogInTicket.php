@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Clesson\TicketSystem\Form;
 
+use Clesson\Silverstripe\Forms\GridField\GridFieldTabLoader;
 use Clesson\TicketSystem\Model\TicketLog;
 use SilverStripe\Forms\GridField\GridFieldConfig;
 use SilverStripe\Forms\GridField\GridFieldDataColumns;
@@ -27,6 +28,7 @@ class GridFieldConfig_LogInTicket extends GridFieldConfig
     public function __construct()
     {
         parent::__construct();
+        $this->addComponent(GridFieldTabLoader::create());
 
         $this->addComponent($this->buildDataColumns());
         $this->addComponent(GridFieldPaginator::create(20));

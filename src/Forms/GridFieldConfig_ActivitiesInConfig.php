@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Clesson\TicketSystem\Form;
 
+use Clesson\Silverstripe\Forms\GridField\GridFieldTabLoader;
 use Clesson\TicketSystem\Model\Activity;
 use SilverStripe\Forms\GridField\GridFieldButtonRow;
 use SilverStripe\Forms\GridField\GridFieldConfig;
@@ -31,6 +32,7 @@ class GridFieldConfig_ActivitiesInConfig extends GridFieldConfig
     public function __construct()
     {
         parent::__construct();
+        $this->addComponent(GridFieldTabLoader::create());
 
         $this->addComponent(GridFieldButtonRow::create('before'));
         $this->addComponent(GridFieldToolbarHeader::create());

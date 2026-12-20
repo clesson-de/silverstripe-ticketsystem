@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Clesson\TicketSystem\Form;
 
+use Clesson\Silverstripe\Forms\GridField\GridFieldTabLoader;
 use Clesson\TicketSystem\Model\TicketComment;
 use SilverStripe\Forms\GridField\GridFieldAddNewButton;
 use SilverStripe\Forms\GridField\GridFieldButtonRow;
@@ -32,6 +33,7 @@ class GridFieldConfig_CommentsInTicket extends GridFieldConfig
     public function __construct()
     {
         parent::__construct();
+        $this->addComponent(GridFieldTabLoader::create());
 
         $this->addComponent(GridFieldButtonRow::create('before'));
         $this->addComponent(GridFieldToolbarHeader::create());

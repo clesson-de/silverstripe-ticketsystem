@@ -7,6 +7,7 @@ namespace Clesson\TicketSystem\Form;
 use Clesson\Silverstripe\Forms\GridField\GridFieldRecordDates;
 use Clesson\Silverstripe\Constants\GridFieldToolbarLayout;
 use Clesson\Silverstripe\Forms\GridField\GridFieldSearch;
+use Clesson\Silverstripe\Forms\GridField\GridFieldTabLoader;
 use Clesson\Silverstripe\Forms\GridField\GridFieldToolbar;
 use Clesson\TicketSystem\Constant\TicketPriority;
 use Clesson\TicketSystem\Constant\TicketStatus;
@@ -45,6 +46,7 @@ class GridFieldConfig_TicketsInConfig extends GridFieldConfig
         parent::__construct();
 
         $this->addToolbar();
+        $this->addComponent(GridFieldTabLoader::create());
         $this->addComponent(GridFieldToolbarHeader::create());
         $this->addComponent(GridFieldSortableHeader::create()->setFieldSorting([
             GridFieldRecordDates::COLUMN => 'LastEdited',

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Clesson\TicketSystem\Form;
 
+use Clesson\Silverstripe\Forms\GridField\GridFieldTabLoader;
 use Clesson\TicketSystem\Model\Activity;
 use Clesson\TicketSystem\Model\WorkLog;
 use SilverStripe\Forms\DropdownField;
@@ -37,6 +38,7 @@ class GridFieldConfig_WorkLogsInTicket extends GridFieldConfig
     public function __construct()
     {
         parent::__construct();
+        $this->addComponent(GridFieldTabLoader::create());
 
         $this->addComponent(GridFieldButtonRow::create('before'));
         $this->addComponent(GridFieldToolbarHeader::create());

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Clesson\TicketSystem\Form;
 
+use Clesson\Silverstripe\Forms\GridField\GridFieldTabLoader;
 use Clesson\TicketSystem\Constant\ProjectRole;
 use Clesson\TicketSystem\Model\ProjectMember;
 use SilverStripe\Forms\DropdownField;
@@ -35,6 +36,7 @@ class GridFieldConfig_MembersInProject extends GridFieldConfig
     public function __construct()
     {
         parent::__construct();
+        $this->addComponent(GridFieldTabLoader::create());
 
         $this->addComponent(GridFieldButtonRow::create('before'));
         $this->addComponent(GridFieldToolbarHeader::create());

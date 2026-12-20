@@ -6,6 +6,7 @@ namespace Clesson\TicketSystem\Form;
 
 use Clesson\Silverstripe\Constants\GridFieldToolbarLayout;
 use Clesson\Silverstripe\Forms\GridField\GridFieldSearch;
+use Clesson\Silverstripe\Forms\GridField\GridFieldTabLoader;
 use Clesson\Silverstripe\Forms\GridField\GridFieldToolbar;
 use Clesson\TicketSystem\Form\GridField\GridFieldRestoreAction;
 use Clesson\TicketSystem\Model\Ticket;
@@ -37,6 +38,7 @@ class GridFieldConfig_ArchivedTickets extends GridFieldConfig
         parent::__construct();
 
         $this->addToolbar();
+        $this->addComponent(GridFieldTabLoader::create());
         $this->addComponent(GridFieldToolbarHeader::create());
         $this->addComponent(GridFieldSortableHeader::create());
         $this->addComponent($this->buildDataColumns());
