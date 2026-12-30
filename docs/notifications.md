@@ -131,6 +131,8 @@ In this document, "project leads" means the project members with the role `PROJE
 
 Members with the project role `CLIENT` only receive notifications 3 (status changed) and 4 (new comment, if it is visible to the customer). All other notifications stay within the team, whatever their settings say.
 
+If an application manages its customers itself (see "Own customer management" in the [README](../README.md)), it decides who counts as a customer of a project. These people receive the same two notifications. Without a project membership they have no settings here.
+
 ---
 
 ## User settings

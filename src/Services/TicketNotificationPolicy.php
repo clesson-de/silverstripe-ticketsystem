@@ -53,7 +53,8 @@ class TicketNotificationPolicy
     }
 
     /**
-     * Requires a matching membership when the event has a per-project preference.
+     * Applies the per-project preference of the membership. Customers without one, see {@see CustomerAccess},
+     * have no preferences here; canNotify() limits what they receive.
      *
      * @param Ticket $ticket
      * @param Member $recipient
@@ -71,6 +72,8 @@ class TicketNotificationPolicy
             'MemberID' => $recipient->ID,
         ])->first();
 
-        return $membership !== null && (bool) $membership->$preference;
+        return $membership !== null
+            ? (bool) $membership->$preference
+            : TicketAccessPolicy::isCustomerOfTicket($ticket, $recipient);
     }
 }

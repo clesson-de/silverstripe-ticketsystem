@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Clesson\TicketSystem\Tests\Services;
 
+use Clesson\TicketSystem\Constant\CustomerAction;
 use Clesson\TicketSystem\Constant\ProjectRole;
 use Clesson\TicketSystem\Constant\TicketPermission;
 use Clesson\TicketSystem\Constant\TicketPriority;
@@ -16,10 +17,12 @@ use Clesson\TicketSystem\Model\TicketComment;
 use Clesson\TicketSystem\Model\TicketLog;
 use Clesson\TicketSystem\Model\TicketSystemConfig;
 use Clesson\TicketSystem\Model\WorkLog;
+use Clesson\TicketSystem\Service\CustomerAccess;
 use Clesson\TicketSystem\Service\CustomerTicketService;
 use Clesson\TicketSystem\Service\EmailNotificationService;
 use Clesson\TicketSystem\Service\TicketAccessPolicy;
 use Clesson\TicketSystem\Service\TicketNotificationPolicy;
+use Clesson\TicketSystem\Tests\Extensions\CustomerAccessTestExtension;
 use SilverStripe\Assets\Dev\TestAssetStore;
 use SilverStripe\Assets\File;
 use SilverStripe\Assets\Storage\AssetStore;
@@ -413,6 +416,78 @@ class CustomerAccessTest extends SapphireTest
         $data = json_decode((string) $detail->getBody(), true);
         $this->assertTrue($data['hasCustomers']);
         $this->assertNotContains((string) $this->customer->ID, array_column($data['assignees'], 'value'));
+    }
+
+    /** Lets the test extension answer for the own project. @param array<int, list<string>> $customers */
+    private function useExtension(array $customers): void
+    {
+        CustomerAccessTestExtension::$projectID = (int) $this->project->ID;
+        CustomerAccessTestExtension::$customers = $customers;
+        CustomerAccess::add_extension(CustomerAccessTestExtension::class);
+        Injector::inst()->unregisterNamedObject(CustomerAccess::class);
+    }
+
+    public function testExtensionReplacesTheProjectRole(): void
+    {
+        $this->useExtension([(int) $this->stranger->ID => [CustomerAction::CREATE, CustomerAction::COMMENT]]);
+        $this->assertFalse($this->ticket->canView($this->customer), 'The role "client" no longer counts');
+        $this->assertTrue($this->ticket->canView($this->stranger));
+        $this->assertTrue($this->foreignTicket->canView($this->stranger), 'Other projects keep their roles');
+        $this->assertFalse(TicketAccessPolicy::canAccessTicket($this->ticket, $this->stranger));
+        $this->assertSame([(int) $this->stranger->ID], CustomerAccess::singleton()->getMemberIDs((int) $this->project->ID));
+
+        $this->clearEmails();
+        Security::setCurrentUser($this->stranger);
+        $ticket = $this->service->createTicket((int) $this->project->ID, 'Mine', 'Text');
+        $this->teamComment('For you', true, 0, $ticket);
+        $this->assertNotNull($this->findEmail($this->stranger->Email), 'Customers without membership get emails');
+        $this->assertFalse(ProjectMember::get()->filter(['ProjectID' => $this->project->ID, 'MemberID' => $this->stranger->ID])->exists());
+    }
+
+    public function testCustomersWithoutAnActionOnlyRead(): void
+    {
+        $reader = $this->customer;
+        $approver = $this->colleague;
+        $own = $this->service->createTicket((int) $this->project->ID, 'Mine', 'Text');
+        $comment = $this->service->addComment($own, 'Mine');
+        $this->setStatus(TicketStatus::IN_REVIEW);
+        $this->useExtension([(int) $reader->ID => [], (int) $approver->ID => [CustomerAction::APPROVE]]);
+
+        $this->assertTrue($this->ticket->canView($reader));
+        $this->assertDenied(fn() => $this->service->createTicket((int) $this->project->ID, 'New', 'Text'));
+        $this->assertDenied(fn() => $this->service->editTicket($own, 'Changed', 'Text'));
+        $this->assertDenied(fn() => $this->service->close($own));
+        $this->assertDenied(fn() => $this->service->addComment($own, 'New'));
+        $this->assertDenied(fn() => $this->service->editComment($comment, 'Changed'));
+        $this->assertDenied(fn() => $this->service->approve($this->ticket));
+        $this->assertDenied(fn() => $this->service->requestChanges($this->ticket, 'Why'));
+        // The models refuse it as well, whichever code writes them
+        $this->assertInvalid(Ticket::create(['ProjectID' => $this->project->ID, 'Summary' => 'New']));
+        $this->assertInvalid(TicketComment::create(['TicketID' => $own->ID, 'Comment' => 'New']));
+
+        Security::setCurrentUser($approver);
+        $this->service->approve($this->ticket);
+        $this->assertSame(TicketStatus::DONE, Ticket::get()->byID($this->ticket->ID)->Status);
+        $this->assertDenied(fn() => $this->service->reopen($this->ticket, 'Again'));
+    }
+
+    public function testTeamMembersAreNoCustomersOfTheirProject(): void
+    {
+        $this->useExtension([(int) $this->lead->ID => [CustomerAction::CREATE]]);
+        $this->assertFalse(TicketAccessPolicy::isCustomerOfProject((int) $this->project->ID, $this->lead));
+        $this->assertTrue(TicketAccessPolicy::canAccessProject($this->project, $this->lead));
+    }
+
+    /** The first ticket writes the number to the project, which must not make its writer the author. */
+    public function testFirstTicketDoesNotMakeACustomerProjectAdmin(): void
+    {
+        Security::setCurrentUser(null);
+        $project = $this->createProject('EMPTY');
+        $this->join($project, $this->customer, ProjectRole::CLIENT);
+        Security::setCurrentUser($this->customer);
+        $this->service->createTicket((int) $project->ID, 'First', 'Text');
+        $this->assertSame(0, (int) Project::get()->byID($project->ID)->AuthorID);
+        $this->assertSame([ProjectRole::CLIENT], ProjectMember::get()->filter('ProjectID', $project->ID)->column('Role'));
     }
 
     /** @param array<Member|null> $allowed @param array<Member|null> $denied */

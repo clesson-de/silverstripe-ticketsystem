@@ -282,6 +282,16 @@ A customer is a member with the project role **Client** and the permission `TICK
 | Reopen | Ticket is done or closed |
 | Close | Their own tickets |
 
+**Own customer management:** a website can decide itself who is a customer of a project and what they may do. Add an extension to `Clesson\TicketSystem\Service\CustomerAccess`; without one the project role **Client** decides and every customer may do everything.
+
+| Hook | Changes |
+|---|---|
+| `updateProjectIDs(array &$projectIDs, Member $member)` | Projects in which the member is a customer |
+| `updateMemberIDs(array &$memberIDs, int $projectID)` | Customers of a project; must agree with the first hook |
+| `updateAllows(bool &$isAllowed, string $action, int $projectID, Member $member)` | Whether a customer may do this, one of `CustomerAction`: `CREATE` (tickets, also reopen), `COMMENT`, `APPROVE` (or send back) |
+
+The permission `TICKET_CUSTOMER` is still required, and members of the team are never customers in the same project. The models check every write, so the hooks apply whatever code writes a ticket.
+
 Comments are **internal by default**, including all comments written before this feature existed. Replies to an internal comment are always internal. Texts from customers are stored as plain text, because the board shows descriptions as HTML.
 
 The module has no customer interface. A website builds its portal on `Clesson\TicketSystem\Service\CustomerTicketService`, which acts for the current user:

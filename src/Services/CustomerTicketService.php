@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Clesson\TicketSystem\Service;
 
+use Clesson\TicketSystem\Constant\CustomerAction;
 use Clesson\TicketSystem\Constant\TicketPriority;
 use Clesson\TicketSystem\Constant\TicketStatus;
 use Clesson\TicketSystem\Model\Ticket;
@@ -85,7 +86,7 @@ class CustomerTicketService
         string $priority = TicketPriority::NORMAL,
         array $uploads = []
     ): Ticket {
-        if (!TicketAccessPolicy::isCustomerOfProject($projectID)) {
+        if (!TicketAccessPolicy::customerMay(CustomerAction::CREATE, $projectID)) {
             throw $this->denied();
         }
         $this->validateUploads($uploads);
@@ -136,6 +137,7 @@ class CustomerTicketService
     public function addComment(Ticket $ticket, string $text, int $parentID = 0, array $uploads = []): TicketComment
     {
         $ticket = $this->requireTicket($ticket);
+        $this->requireAction(CustomerAction::COMMENT, $ticket);
         if ($parentID && !$this->getComments($ticket)->byID($parentID)) {
             throw $this->denied();
         }
@@ -163,6 +165,7 @@ class CustomerTicketService
      */
     public function editComment(TicketComment $comment, string $text): void
     {
+        $this->requireAction(CustomerAction::COMMENT, $this->requireTicket($comment->Ticket()));
         $stored = $this->getComments($comment->Ticket())
             ->filter('AuthorID', $this->member()->ID)
             ->byID((int) $comment->ID);
@@ -262,6 +265,20 @@ class CustomerTicketService
     private function requireTicket(Ticket $ticket): Ticket
     {
         return $this->getTickets()->byID((int) $ticket->ID) ?? throw $this->denied();
+    }
+
+    /**
+     * Refuses customers who may only read, see {@see CustomerAccess::allows()}.
+     *
+     * @param string $action One of {@see CustomerAction}
+     * @param Ticket $ticket
+     * @return void
+     */
+    private function requireAction(string $action, Ticket $ticket): void
+    {
+        if (!TicketAccessPolicy::customerMay($action, (int) $ticket->ProjectID)) {
+            throw $this->denied();
+        }
     }
 
     /**

@@ -277,6 +277,11 @@ de:
     IS_PARENT_OF: 'ist übergeordnet'
     IS_CHILD_OF: 'ist untergeordnet'
 
+  Clesson\TicketSystem\Constant\CustomerAction:
+    CREATE: 'Tickets anlegen'
+    COMMENT: 'Kommentare schreiben'
+    APPROVE: 'Fertige Arbeit freigeben'
+
   Clesson\TicketSystem\Constant\ProjectRole:
     PROJECT_ADMIN: 'Projekt-Admin'
     PROJECT_LEAD: 'Projektleiter'

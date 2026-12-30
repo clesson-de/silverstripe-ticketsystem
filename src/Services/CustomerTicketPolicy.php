@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Clesson\TicketSystem\Service;
 
+use Clesson\TicketSystem\Constant\CustomerAction;
 use Clesson\TicketSystem\Constant\TicketPriority;
 use Clesson\TicketSystem\Constant\TicketStatus;
 use Clesson\TicketSystem\Constant\TicketType;
@@ -24,14 +25,17 @@ use SilverStripe\Security\Security;
 class CustomerTicketPolicy
 {
     /**
-     * Status changes open to every customer of the project: old status => new statuses.
+     * Status changes open to customers: old status => new status => the action they need.
      *
-     * @var array<string, list<string>>
+     * @var array<string, array<string, string>>
      */
     private const STATUS_CHANGES = [
-        TicketStatus::IN_REVIEW => [TicketStatus::DONE, TicketStatus::IN_PROGRESS],
-        TicketStatus::DONE => [TicketStatus::OPEN],
-        TicketStatus::CLOSED => [TicketStatus::OPEN],
+        TicketStatus::IN_REVIEW => [
+            TicketStatus::DONE => CustomerAction::APPROVE,
+            TicketStatus::IN_PROGRESS => CustomerAction::APPROVE,
+        ],
+        TicketStatus::DONE => [TicketStatus::OPEN => CustomerAction::CREATE],
+        TicketStatus::CLOSED => [TicketStatus::OPEN => CustomerAction::CREATE],
     ];
 
     /**
@@ -97,12 +101,13 @@ class CustomerTicketPolicy
     public static function canEditText(Ticket $ticket, Member $member): bool
     {
         return TicketAccessPolicy::isCustomerOfTicket($ticket, $member)
+            && TicketAccessPolicy::customerMay(CustomerAction::CREATE, (int) $ticket->ProjectID, $member)
             && (int) $ticket->AuthorID === (int) $member->ID
             && !in_array($ticket->Status, [TicketStatus::DONE, TicketStatus::CLOSED], true);
     }
 
     /**
-     * Every customer of the project may approve, reject and reopen; only the author may close.
+     * Approving, rejecting and reopening each need their action; only the author may close.
      *
      * @param Ticket $ticket Stored ticket
      * @param string $status New status
@@ -116,10 +121,14 @@ class CustomerTicketPolicy
         }
 
         if ($status === TicketStatus::CLOSED) {
-            return $ticket->Status !== TicketStatus::CLOSED && (int) $ticket->AuthorID === (int) $member->ID;
+            return $ticket->Status !== TicketStatus::CLOSED
+                && (int) $ticket->AuthorID === (int) $member->ID
+                && TicketAccessPolicy::customerMay(CustomerAction::CREATE, (int) $ticket->ProjectID, $member);
         }
 
-        return in_array($status, self::STATUS_CHANGES[$ticket->Status] ?? [], true);
+        $action = self::STATUS_CHANGES[$ticket->Status][$status] ?? null;
+
+        return $action !== null && TicketAccessPolicy::customerMay($action, (int) $ticket->ProjectID, $member);
     }
 
     /**
@@ -131,7 +140,8 @@ class CustomerTicketPolicy
     public static function allowsCommentWrite(TicketComment $comment): bool
     {
         $member = Security::getCurrentUser();
-        if (!$member) {
+        $projectID = (int) $comment->Ticket()->ProjectID;
+        if (!$member || !TicketAccessPolicy::customerMay(CustomerAction::COMMENT, $projectID, $member)) {
             return false;
         }
 
@@ -172,6 +182,10 @@ class CustomerTicketPolicy
      */
     private static function allowsNewTicket(Ticket $ticket, Member $member): bool
     {
+        if (!TicketAccessPolicy::customerMay(CustomerAction::CREATE, (int) $ticket->ProjectID, $member)) {
+            return false;
+        }
+
         foreach (self::TEAM_FIELDS as $field) {
             if ($ticket->getField($field)) {
                 return false;

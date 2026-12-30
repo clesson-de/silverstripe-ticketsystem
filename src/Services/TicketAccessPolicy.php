@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Clesson\TicketSystem\Service;
 
+use Clesson\TicketSystem\Constant\CustomerAction;
 use Clesson\TicketSystem\Constant\ProjectRole;
 use Clesson\TicketSystem\Constant\TicketPermission;
 use Clesson\TicketSystem\Model\Project;
@@ -123,7 +124,7 @@ class TicketAccessPolicy
     }
 
     /**
-     * Returns the memberships in which the member is a customer.
+     * Returns the memberships with the role "client".
      *
      * @param Member $member
      * @return DataList<ProjectMember>
@@ -134,7 +135,7 @@ class TicketAccessPolicy
     }
 
     /**
-     * Returns the projects in which the member is a customer.
+     * Returns the projects in which the member is a customer, see {@see CustomerAccess}.
      *
      * @param mixed $member
      * @return DataList<Project>
@@ -148,9 +149,7 @@ class TicketAccessPolicy
             return Project::get()->filter('ID', 0);
         }
 
-        $projectIDs = self::clientMemberships($member)->column('ProjectID');
-
-        return Project::get()->filter('ID', $projectIDs ?: 0);
+        return Project::get()->filter('ID', CustomerAccess::singleton()->getProjectIDs($member) ?: 0);
     }
 
     /**
@@ -178,6 +177,23 @@ class TicketAccessPolicy
     public static function isCustomerOfProject(int $projectID, mixed $member = null): bool
     {
         return $projectID > 0 && self::customerProjects($member)->filter('ID', $projectID)->exists();
+    }
+
+    /**
+     * Determines whether the member is a customer in the project and may do this there.
+     *
+     * @param string $action One of {@see CustomerAction}
+     * @param int $projectID
+     * @param mixed $member
+     * @return bool
+     */
+    public static function customerMay(string $action, int $projectID, mixed $member = null): bool
+    {
+        $member = self::resolveMember($member);
+
+        return $member !== null
+            && self::isCustomerOfProject($projectID, $member)
+            && CustomerAccess::singleton()->allows($action, $projectID, $member);
     }
 
     /**

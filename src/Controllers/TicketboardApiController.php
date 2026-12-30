@@ -14,6 +14,7 @@ use Clesson\TicketSystem\Model\Ticket;
 use Clesson\TicketSystem\Model\TicketComment;
 use Clesson\TicketSystem\Model\TicketLink;
 use Clesson\TicketSystem\Model\TicketLog;
+use Clesson\TicketSystem\Service\CustomerAccess;
 use Clesson\TicketSystem\Service\TicketAccessPolicy;
 use Clesson\TicketSystem\Service\TicketAttachmentProtectionService;
 use SilverStripe\Assets\File;
@@ -522,7 +523,7 @@ class TicketboardApiController extends Controller
      */
     private function hasCustomers(Ticket $ticket): bool
     {
-        return ProjectMember::get()->filter(['ProjectID' => $ticket->ProjectID, 'Role' => ProjectRole::CLIENT])->exists();
+        return CustomerAccess::singleton()->getMemberIDs((int) $ticket->ProjectID) !== [];
     }
 
     /**

@@ -277,6 +277,11 @@ en:
     IS_PARENT_OF: 'is parent of'
     IS_CHILD_OF: 'is child of'
 
+  Clesson\TicketSystem\Constant\CustomerAction:
+    CREATE: 'Create tickets'
+    COMMENT: 'Write comments'
+    APPROVE: 'Approve finished work'
+
   Clesson\TicketSystem\Constant\ProjectRole:
     PROJECT_ADMIN: 'Project admin'
     PROJECT_LEAD: 'Project lead'

@@ -137,7 +137,8 @@ class Project extends DataObject
 
         if (!$this->AuthorID) {
             $currentUser = Security::getCurrentUser();
-            if ($currentUser) {
+            // The author becomes project admin. The first ticket of a customer also writes the project.
+            if ($currentUser && !TicketAccessPolicy::isCustomerOfProject((int) $this->ID, $currentUser)) {
                 $this->AuthorID = $currentUser->ID;
             }
         }
