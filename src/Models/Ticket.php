@@ -34,7 +34,6 @@ use SilverStripe\ORM\FieldType\DBDatetime;
 use SilverStripe\ORM\HasManyList;
 use SilverStripe\ORM\ManyManyList;
 use SilverStripe\ORM\Relation;
-use SilverStripe\Model\List\ArrayList;
 use SilverStripe\Core\Validation\ValidationResult;
 use SilverStripe\Security\Member;
 use SilverStripe\Security\Security;
@@ -259,42 +258,39 @@ class Ticket extends DataObject
     /**
      * Returns all comments in tree order (parent followed by its replies, recursively).
      *
-     * @return ArrayList
+     * The result stays a relation: without the ticket the CMS would refuse to add a comment.
+     *
+     * @return HasManyList<TicketComment>
      */
-    public function getTreeOrderedComments(): ArrayList
+    public function getTreeOrderedComments(): HasManyList
     {
-        $all = $this->Comments()->sort('"Created" ASC')->toArray();
-        $grouped = [];
-
-        foreach ($all as $comment) {
-            $parentId = (int) $comment->ParentCommentID;
-            $grouped[$parentId][] = $comment;
+        $comments = $this->Comments();
+        $ids = $this->sortAsTree($comments->sort(['Created' => 'ASC', 'ID' => 'ASC'])->map('ID', 'ParentCommentID')->toArray());
+        if (!$ids) {
+            return $comments;
         }
 
-        $result = ArrayList::create();
-        $this->appendChildren($grouped, 0, $result);
+        $column = DataObject::getSchema()->sqlColumnForField(TicketComment::class, 'ID');
+        $cases = array_map(static fn (int $position, int $id): string => "WHEN $id THEN $position", array_keys($ids), $ids);
 
-        return $result;
+        return $comments->orderBy("CASE $column " . implode(' ', $cases) . ' ELSE ' . count($ids) . ' END');
     }
 
     /**
-     * Recursively appends child comments in tree order.
+     * Puts every comment directly behind its parent.
      *
-     * @param array $grouped Comments grouped by ParentCommentID
-     * @param int $parentId Current parent ID
-     * @param ArrayList $result Target list
-     * @return void
+     * @param array<int, int|string> $parents Parent ID by comment ID, oldest first
+     * @param int $parentID
+     * @return list<int>
      */
-    private function appendChildren(array $grouped, int $parentId, ArrayList $result): void
+    private function sortAsTree(array $parents, int $parentID = 0): array
     {
-        if (!isset($grouped[$parentId])) {
-            return;
+        $ids = [];
+        foreach (array_keys(array_map('intval', $parents), $parentID, true) as $id) {
+            array_push($ids, $id, ...$this->sortAsTree($parents, $id));
         }
 
-        foreach ($grouped[$parentId] as $comment) {
-            $result->push($comment);
-            $this->appendChildren($grouped, (int) $comment->ID, $result);
-        }
+        return $ids;
     }
 
     /**

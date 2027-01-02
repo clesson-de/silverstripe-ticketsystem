@@ -176,7 +176,9 @@ nl:
     PLURALNAME: 'Opmerkingen'
     COMMENT: 'Opmerking'
     CUSTOMER_VISIBLE: 'Zichtbaar voor de klant'
-    CUSTOMER_VISIBLE_DESCRIPTION: 'Zonder deze optie ziet alleen het projectteam de reactie en de bijlagen. Antwoorden op een interne reactie zijn altijd intern.'
+    INTERNAL: 'Intern'
+    VISIBILITY: 'Wie mag deze opmerking lezen?'
+    VISIBILITY_PARENT: 'Antwoorden op een interne opmerking zijn altijd intern.'
     ATTACHMENTS: 'Bijlagen'
     AUTHOR: 'Auteur'
     PARENT_COMMENT: 'Antwoord op'
@@ -276,6 +278,10 @@ nl:
     IS_DUPLICATED_BY: 'heeft als duplicaat'
     IS_PARENT_OF: 'is bovenliggend aan'
     IS_CHILD_OF: 'is onderliggend aan'
+
+  Clesson\TicketSystem\Constant\CommentVisibility:
+    INTERNAL: 'Intern, alleen voor het team'
+    CUSTOMER: 'Aan de klant'
 
   Clesson\TicketSystem\Constant\CustomerAction:
     CREATE: 'Tickets aanmaken'

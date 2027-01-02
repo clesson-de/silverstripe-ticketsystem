@@ -292,7 +292,7 @@ A customer is a member with the project role **Client** and the permission `TICK
 
 The permission `TICKET_CUSTOMER` is still required, and members of the team are never customers in the same project. The models check every write, so the hooks apply whatever code writes a ticket.
 
-Comments are **internal by default**, including all comments written before this feature existed. Replies to an internal comment are always internal. Texts from customers are stored as plain text, because the board shows descriptions as HTML.
+Comments are **internal by default**, including all comments written before this feature existed. Replies to an internal comment are always internal. In the CMS the team has to choose who reads a new comment; nothing is preselected, and the list marks internal and visible comments. Texts from customers are stored as plain text, because the board shows descriptions as HTML.
 
 The module has no customer interface. A website builds its portal on `Clesson\TicketSystem\Service\CustomerTicketService`, which acts for the current user:
 

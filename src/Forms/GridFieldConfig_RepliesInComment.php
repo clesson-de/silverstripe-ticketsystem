@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Clesson\TicketSystem\Form;
 
+use Clesson\TicketSystem\Constant\CommentVisibility;
 use Clesson\TicketSystem\Model\TicketComment;
 use SilverStripe\Forms\GridField\GridFieldAddNewButton;
 use SilverStripe\Forms\GridField\GridFieldButtonRow;
@@ -63,9 +64,9 @@ class GridFieldConfig_RepliesInComment extends GridFieldConfig
                 },
             ],
             'CustomerVisible' => [
-                'title'    => _t(TicketComment::class . '.CUSTOMER_VISIBLE', 'Visible to the customer'),
+                'title'    => _t(TicketComment::class . '.VISIBILITY', 'Who may read this comment?'),
                 'callback' => static function ($record, $column, $grid) {
-                    return DBField::create_field('Varchar', $record->obj('CustomerVisible')->Nice());
+                    return DBField::create_field('Varchar', CommentVisibility::label($record->getVisibility()));
                 },
             ],
             'Created' => [

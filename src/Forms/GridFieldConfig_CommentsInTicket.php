@@ -74,13 +74,7 @@ class GridFieldConfig_CommentsInTicket extends GridFieldConfig
                             . '</span>';
                     }
 
-                    $visibleBadge = '';
-                    if ($record->CustomerVisible) {
-                        $visibleLabel = htmlspecialchars($record->fieldLabel('CustomerVisible'), ENT_QUOTES, 'UTF-8');
-                        $visibleBadge = ' <span style="font-size:0.75em;color:#0f5132;background:#d1e7dd;padding:1px 6px;border-radius:3px;">'
-                            . $visibleLabel
-                            . '</span>';
-                    }
+                    $visibleBadge = self::buildVisibilityBadge($record);
 
                     $levelIndicator = $level > 0
                         ? '<span style="color:#aaa;margin-right:4px;">↳</span>'
@@ -99,5 +93,23 @@ class GridFieldConfig_CommentsInTicket extends GridFieldConfig
 
         return $dataColumns;
     }
-}
 
+    /**
+     * Marks every comment, so that a mistake is noticed in the list.
+     *
+     * @param TicketComment $comment
+     * @return string
+     */
+    private static function buildVisibilityBadge(TicketComment $comment): string
+    {
+        [$label, $colors] = $comment->CustomerVisible
+            ? [$comment->fieldLabel('CustomerVisible'), 'color:#0f5132;background:#d1e7dd']
+            : [_t(TicketComment::class . '.INTERNAL', 'Internal'), 'color:#664d03;background:#fff3cd'];
+
+        return sprintf(
+            ' <span style="font-size:0.75em;%s;padding:1px 6px;border-radius:3px;">%s</span>',
+            $colors,
+            htmlspecialchars($label, ENT_QUOTES, 'UTF-8')
+        );
+    }
+}

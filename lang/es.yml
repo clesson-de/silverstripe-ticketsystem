@@ -176,7 +176,9 @@ es:
     PLURALNAME: 'Comentarios'
     COMMENT: 'Comentario'
     CUSTOMER_VISIBLE: 'Visible para el cliente'
-    CUSTOMER_VISIBLE_DESCRIPTION: 'Sin esta opción, solo el equipo del proyecto ve el comentario y sus archivos adjuntos. Las respuestas a un comentario interno son siempre internas.'
+    INTERNAL: 'Interno'
+    VISIBILITY: '¿Quién puede leer este comentario?'
+    VISIBILITY_PARENT: 'Las respuestas a un comentario interno siempre son internas.'
     ATTACHMENTS: 'Archivos adjuntos'
     AUTHOR: 'Autor'
     PARENT_COMMENT: 'En respuesta a'
@@ -276,6 +278,10 @@ es:
     IS_DUPLICATED_BY: 'tiene como duplicado'
     IS_PARENT_OF: 'es el ticket principal de'
     IS_CHILD_OF: 'es un subticket de'
+
+  Clesson\TicketSystem\Constant\CommentVisibility:
+    INTERNAL: 'Interno, solo para el equipo'
+    CUSTOMER: 'Al cliente'
 
   Clesson\TicketSystem\Constant\CustomerAction:
     CREATE: 'Crear tickets'

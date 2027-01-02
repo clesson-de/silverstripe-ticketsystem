@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Clesson\TicketSystem\Model;
 
+use Clesson\TicketSystem\Constant\CommentVisibility;
 use Clesson\TicketSystem\Constant\ProjectRole;
 use Clesson\TicketSystem\Service\CustomerTicketPolicy;
 use Clesson\TicketSystem\Service\TicketAccessPolicy;
@@ -14,10 +15,13 @@ use SilverStripe\Core\Validation\ValidationResult;
 use Clesson\TicketSystem\Form\GridFieldConfig_RepliesInComment;
 use SilverStripe\AssetAdmin\Forms\UploadField;
 use SilverStripe\Assets\File;
-use SilverStripe\Forms\CheckboxField;
 use SilverStripe\Forms\FieldList;
+use SilverStripe\Forms\FormField;
 use SilverStripe\Forms\GridField\GridField;
+use SilverStripe\Forms\OptionsetField;
 use SilverStripe\Forms\ReadonlyField;
+use SilverStripe\Forms\Validation\CompositeValidator;
+use SilverStripe\Forms\Validation\RequiredFieldsValidator;
 use SilverStripe\Forms\TextareaField;
 use SilverStripe\ORM\DataObject;
 use SilverStripe\ORM\HasManyList;
@@ -34,6 +38,7 @@ use SilverStripe\Security\Security;
  *
  * A comment is internal unless CustomerVisible is set. Existing comments and comments of the team
  * therefore never reach a customer by accident. Replies to an internal comment are always internal.
+ * In the CMS the team has to choose who reads a new comment, nothing is preselected.
  *
  * @property string $Comment
  * @property bool $CustomerVisible
@@ -48,6 +53,7 @@ use SilverStripe\Security\Security;
  * @method ManyManyList|File[] Attachments()
  *
  * @property-read string $Title
+ * @property-read string|null $Visibility
  *
  * @package Clesson\TicketSystem
  * @subpackage Model
@@ -214,6 +220,7 @@ class TicketComment extends DataObject
         $labels['Comment']        = _t(__CLASS__ . '.COMMENT', 'Comment');
         $labels['CommentExcerpt'] = _t(__CLASS__ . '.COMMENT', 'Comment');
         $labels['CustomerVisible'] = _t(__CLASS__ . '.CUSTOMER_VISIBLE', 'Visible to the customer');
+        $labels['Visibility']     = _t(__CLASS__ . '.VISIBILITY', 'Who may read this comment?');
         $labels['Attachments']    = _t(__CLASS__ . '.ATTACHMENTS', 'Attachments');
         $labels['Author']         = _t(__CLASS__ . '.AUTHOR', 'Author');
         $labels['Author.Name']    = _t(__CLASS__ . '.AUTHOR', 'Author');
@@ -511,14 +518,7 @@ class TicketComment extends DataObject
         $commentField = TextareaField::create('Comment', $this->fieldLabel('Comment'))
             ->setRows(6);
 
-        /** @var CheckboxField $customerVisibleField */
-        $customerVisibleField = CheckboxField::create('CustomerVisible', $this->fieldLabel('CustomerVisible'))
-            ->setDescription(_t(
-                __CLASS__ . '.CUSTOMER_VISIBLE_DESCRIPTION',
-                'Without this option only the project team sees the comment and its attachments. Replies to an internal comment are always internal.'
-            ));
-
-        $fields->addFieldsToTab('Root.Main', [$authorField, $commentField, $customerVisibleField]);
+        $fields->addFieldsToTab('Root.Main', [$authorField, $commentField, $this->createVisibilityField()]);
 
         if ($this->isInDB()) {
             /** @var UploadField $attachmentsField */
@@ -541,6 +541,56 @@ class TicketComment extends DataObject
         }
 
         return $fields;
+    }
+
+    /**
+     * A reply to an internal comment offers no choice, because it stays internal anyway.
+     *
+     * @return FormField
+     */
+    private function createVisibilityField(): FormField
+    {
+        $label = $this->fieldLabel('Visibility');
+        if ($this->ParentCommentID && !$this->ParentComment()->CustomerVisible) {
+            return ReadonlyField::create('VisibilityInfo', $label, CommentVisibility::label(CommentVisibility::INTERNAL))
+                ->setDescription(_t(__CLASS__ . '.VISIBILITY_PARENT', 'Replies to an internal comment are always internal.'));
+        }
+
+        return OptionsetField::create('Visibility', $label, CommentVisibility::options());
+    }
+
+    /**
+     * Returns who may read the comment, or null for a new comment, so that the form preselects nothing.
+     *
+     * @return string|null
+     */
+    public function getVisibility(): ?string
+    {
+        return match (true) {
+            !$this->isInDB() => null,
+            (bool) $this->CustomerVisible => CommentVisibility::CUSTOMER,
+            default => CommentVisibility::INTERNAL,
+        };
+    }
+
+    /**
+     * Stores the choice made in the form, called by the form itself.
+     *
+     * @param mixed $value
+     * @return void
+     */
+    public function saveVisibility(mixed $value): void
+    {
+        $this->CustomerVisible = $value === CommentVisibility::CUSTOMER;
+    }
+
+    /**
+     * @inheritdoc
+     */
+    public function getCMSCompositeValidator(): CompositeValidator
+    {
+        return parent::getCMSCompositeValidator()
+            ->addValidator(RequiredFieldsValidator::create(['Comment', 'Visibility']));
     }
 
     /**

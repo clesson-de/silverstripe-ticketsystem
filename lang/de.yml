@@ -176,7 +176,9 @@ de:
     PLURALNAME: 'Kommentare'
     COMMENT: 'Kommentar'
     CUSTOMER_VISIBLE: 'Für den Kunden sichtbar'
-    CUSTOMER_VISIBLE_DESCRIPTION: 'Ohne diese Option sieht nur das Projektteam den Kommentar und seine Anhänge. Antworten auf einen internen Kommentar sind immer intern.'
+    INTERNAL: 'Intern'
+    VISIBILITY: 'Wer darf diesen Kommentar lesen?'
+    VISIBILITY_PARENT: 'Antworten auf einen internen Kommentar sind immer intern.'
     ATTACHMENTS: 'Anhänge'
     AUTHOR: 'Autor'
     PARENT_COMMENT: 'Antwort auf'
@@ -276,6 +278,10 @@ de:
     IS_DUPLICATED_BY: 'wird dupliziert von'
     IS_PARENT_OF: 'ist übergeordnet'
     IS_CHILD_OF: 'ist untergeordnet'
+
+  Clesson\TicketSystem\Constant\CommentVisibility:
+    INTERNAL: 'Intern, nur für das Team'
+    CUSTOMER: 'An den Kunden'
 
   Clesson\TicketSystem\Constant\CustomerAction:
     CREATE: 'Tickets anlegen'
